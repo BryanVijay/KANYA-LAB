@@ -1,0 +1,46 @@
+.daily-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+.daily-language { min-width: 180px; margin-bottom: 20px; }
+.mission-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 15px; }
+.mission-tile { display: flex; align-items: center; gap: 10px; text-align: left; padding: 12px; min-width: 0; border-radius: 13px; }
+.mission-tile:hover, .mission-tile[aria-pressed="true"] { border-color: #91af9a; background: #edf4e9; }
+.mission-tile strong, .mission-tile small { display: block; }
+.mission-tile small { color: var(--muted); font-size: 13px; }
+.mission-tile .mission-check { margin-left: auto; color: #2f6948; }
+.daily-layout { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(250px, 1fr); gap: 15px; align-items: start; }
+.mission-challenge, .mission-progress { padding: clamp(14px, 2.4vw, 24px); }
+.mission-title { display: flex; align-items: center; gap: 10px; }
+.mission-title h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(25px, 3vw, 38px); line-height: 1.12; }
+.mission-challenge > p { margin-top: 12px; color: var(--muted); }
+.mission-options { display: grid; gap: 8px; margin-top: 15px; }
+.mission-option { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 8px 11px; text-align: left; background: #fbfcf7; border: 1px solid #dce5d9; border-radius: 9px; }
+.mission-option > span { display: grid; place-items: center; flex: 0 0 25px; min-height: 25px; border-radius: 6px; background: #e7eee4; font-size: 13px; font-weight: 700; }
+.mission-option:enabled:hover { border-color: #8da894; background: #f0f6ed; }
+.mission-option:disabled { cursor: default; }
+.mission-option[data-result="correct"] { background: #e4f0df; border-color: #a0bd9f; font-weight: 650; }
+.mission-option[data-result="retry"] { background: #fcf2df; border-color: #d7b780; }
+.mission-feedback { display: flex; gap: 8px; margin-top: 13px; padding: 11px; border-radius: 9px; }
+.mission-feedback svg { flex-shrink: 0; margin-top: 3px; }
+.mission-feedback.success { background: #edf5e9; color: #2b593f; }
+.mission-feedback.retry { background: #fbf2de; color: #744b24; }
+.mission-feedback p { margin-top: 2px; }
+.mission-count { font-family: var(--serif); font-size: 26px; color: #426952; }
+.mission-count strong { color: var(--ink); font-size: 41px; font-weight: 500; }
+.mission-progress progress { width: 100%; accent-color: #467b59; }
+.mission-progress ul, .mission-roadmap ul { list-style: none; padding: 0; margin: 12px 0; }
+.mission-progress li { display: flex; align-items: center; gap: 8px; min-height: 34px; color: var(--muted); font-size: 14px; }
+.skill-indicator { display: grid; place-items: center; flex: 0 0 26px; min-height: 26px; border-radius: 7px; background: #edf0e9; color: #65756b; }
+.skill-indicator.done { background: #ddedda; color: #356647; }
+.mission-career { border-top: 1px solid var(--line); padding-block: 11px; }
+.mission-career strong { display: block; margin-top: 4px; }
+.mission-roadmap { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.mission-roadmap h3 { font-size: 17px; }
+.mission-roadmap li { margin-bottom: 7px; }
+.mission-roadmap li span, .mission-roadmap p { display: block; color: var(--muted); font-size: 14px; }
+@media (max-width: 780px) {
+  .daily-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .mission-picker { grid-template-columns: 1fr; gap: 6px; }
+  .mission-tile { padding: 8px 11px; }
+  .mission-tile .tile-icon { width: 34px; height: 34px; }
+}

@@ -4,13 +4,17 @@ import type { Interest, Language, Profile } from './data'
 import { icon } from './icons'
 import { bindPhone, phonePage } from './phone'
 import { assistantMarkup, bindAssistant, voiceButton } from './voice-assistant'
+import { bindDailyLab, dailyPage, missionCareerMarkup } from './daily-lab'
+import { bindDidiPods, didiPodsPage } from './didi-pods'
 
 const views = {
   home: { label: 'Home', icon: 'home' },
   phone: { label: 'Basic Phone', icon: 'phone' },
   profile: { label: 'Student Profile', icon: 'user' },
+  daily: { label: 'Daily STEM Lab', icon: 'leaf' },
   lab: { label: 'Pocket Lab', icon: 'flask' },
   roadmap: { label: 'Roadmap', icon: 'route' },
+  pods: { label: 'Didi-Pods', icon: 'users' },
 }
 type View = keyof typeof views
 
@@ -38,13 +42,13 @@ app.innerHTML = `
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#home" aria-label="STEMBridge home"><span class="brand-mark">${icon('bridge', 23)}</span>STEM<span>Bridge</span></a>
+      <a class="brand" href="#home" aria-label="KANYA_LAB home"><span class="brand-mark">${icon('bridge', 23)}</span>KANYA<span>_LAB</span></a>
       <nav aria-label="Main navigation">${Object.entries(views).map(([key, item]) => `<a href="#${key}" data-nav="${key}">${icon(item.icon, 17)}<span>${item.label}</span></a>`).join('')}</nav>
       <span class="prototype"><span></span> IEEE Competition Prototype</span>
     </div>
   </header>
   <main id="content"></main>
-  <footer class="site-footer"><div class="container footer-inner"><span>STEMBridge <span class="footer-dot">·</span> IEEE competition concept</span><span>Built for learners in rural India</span></div></footer>
+  <footer class="site-footer"><div class="container footer-inner"><span>KANYA_LAB <span class="footer-dot">·</span> IEEE competition concept</span><span>Built for learners in rural India</span></div></footer>
   ${assistantMarkup()}
 `
 const content = document.querySelector<HTMLElement>('#content')!
@@ -60,10 +64,11 @@ function homePage() {
       <section class="hero" aria-labelledby="hero-heading">
         <div class="hero-copy">
           <div class="hero-eyebrow"><span></span> STEM EDUCATION FOR GIRLS AND WOMEN IN RURAL INDIA</div>
-          <h1 id="hero-heading">Your circumstances<br class="hero-break"> shouldn’t determine<br class="hero-break"> <em>your future.</em></h1>
-          <p>Learn STEM and find a career path in your language. The proposed telephone service would work without a smartphone or mobile data. On a smartphone, explore hands-on experiments offline.</p>
+          <h1 id="hero-heading">Turning everyday life<br class="hero-break"> into a <em>STEM laboratory.</em></h1>
+          <p>Explore the science behind clean water, solar power and safe grain storage. Try everyday missions in the app or through the simulated button-phone call.</p>
           <div class="hero-actions">
-            <a class="button primary" href="#phone">${icon('phone', 18)} Try Basic Phone Mode</a>
+            <a class="button primary" href="#daily">${icon('flask', 18)} Explore Daily STEM Lab</a>
+            <a class="button secondary" href="#phone">${icon('phone', 18)} Try Basic Phone Mode</a>
             <a class="button secondary" href="#profile">Start the demo</a>
           </div>
           <div class="hero-benefits">
@@ -81,8 +86,8 @@ function homePage() {
       <section class="journey access-modes" aria-labelledby="access-heading">
         <div class="journey-heading"><h2 id="access-heading">Two ways to learn</h2></div>
         <div class="access-grid">
-          ${feature('phone', 'phone', 'mint', 'Basic Phone Mode', 'Simulate an ordinary call for tutoring, career guidance or scholarship information. Use the keypad to continue in Kannada, English or Hindi.')}
-          ${feature('profile', 'smartphone', 'sand', 'Smartphone Mode', 'Start with Asha’s profile, generate a personalized career roadmap and experiment in the offline Pocket STEM Lab.')}
+          ${feature('phone', 'phone', 'mint', 'Basic Phone Mode', 'Simulate a call and solve the missions by keypad or voice in Kannada, English or Hindi.')}
+          ${feature('profile', 'smartphone', 'sand', 'Smartphone Mode', 'Solve everyday challenges, experiment in Pocket Lab, and build a career roadmap around your interests.')}
         </div>
         <div class="survey-note">
           <p>Among rural women in India aged 15 and older, <strong>76.3%</strong> had used a mobile phone in the previous three months and <strong>48.4%</strong> owned one.</p>
@@ -93,6 +98,7 @@ function homePage() {
         <div class="journey-heading"><h2 id="journey-heading">From curiosity to a career.</h2></div>
         <div class="feature-grid">
           ${feature('profile', 'user', 'mint', 'Student Profile', 'Build a learning pathway around your interests and what you have access to.')}
+          ${feature('daily', 'leaf', 'mint', 'Daily STEM Lab', 'Solve everyday engineering challenges and track the skills you practise.')}
           ${feature('lab', 'flask', 'sand', 'Pocket STEM Lab', 'Close a circuit, change the voltage and watch a virtual lamp light up.')}
           ${feature('roadmap', 'route', 'lilac', 'Career Roadmap', 'See how school, practical skills and further study can lead to STEM careers.')}
         </div>
@@ -290,6 +296,7 @@ function roadmapPage() {
         </dl>
         <p class="access-note">${icon('offline', 18)} <span>${pathway.accessAdvice}</span></p>
         <div class="aside-actions"><a class="button primary" href="#lab">Open the Pocket Lab</a><a class="text-button" href="#profile">Edit student profile</a></div>
+        ${missionCareerMarkup()}
       </aside>
     </div>
   </div>`
@@ -301,22 +308,24 @@ function readView(): View {
 }
 
 let activeView = readView()
-let disposePhone: (() => void) | undefined
+let disposeView: (() => void) | undefined
 function render({ focus = false } = {}) {
   assistant.close()
-  disposePhone?.()
-  disposePhone = undefined
-  const pages = { home: homePage, phone: phonePage, profile: profilePage, lab: labPage, roadmap: roadmapPage }
+  disposeView?.()
+  disposeView = undefined
+  const pages = { home: homePage, phone: phonePage, profile: profilePage, daily: dailyPage, lab: labPage, roadmap: roadmapPage, pods: didiPodsPage }
   content.innerHTML = pages[activeView]()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (link.dataset.nav === activeView) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
   }
-  document.title = activeView === 'home' ? 'STEMBridge — Learn, experiment, and find your way' : `${views[activeView].label} · STEMBridge`
+  document.title = activeView === 'home' ? 'KANYA_LAB — Turning everyday life into a STEM laboratory.' : `${views[activeView].label} · KANYA_LAB`
 
   if (activeView === 'profile') bindProfile()
   if (activeView === 'lab') bindLab()
-  if (activeView === 'phone') disposePhone = bindPhone(content, lang => assistant.open(lang, 'phone'))
+  if (activeView === 'daily') bindDailyLab(content, language)
+  if (activeView === 'pods') disposeView = bindDidiPods(content, language)
+  if (activeView === 'phone') disposeView = bindPhone(content, lang => assistant.open(lang, 'phone'))
   else content.querySelector('[data-open-voice]')?.addEventListener('click', () => {
     assistant.open(activeView === 'lab' ? language : profile.language, 'smartphone', profile)
   })

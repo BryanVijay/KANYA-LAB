@@ -2,6 +2,7 @@ import { languages } from './data'
 import type { Language } from './data'
 
 export const speechLocales = { en: 'en-IN', kn: 'kn-IN', hi: 'hi-IN' } as const
+const spokenBrand = { en: 'Kanya Lab', kn: 'ಕನ್ಯಾ ಲ್ಯಾಬ್', hi: 'कन्या लैब' } as const
 
 export function availableVoice(lang: Language) {
   try {
@@ -39,7 +40,7 @@ export function createSpeaker(report: (state: Playback, message: string) => void
       return
     }
     try {
-      const utterance = new SpeechSynthesisUtterance(text)
+      const utterance = new SpeechSynthesisUtterance(text.replaceAll('KANYA_LAB', spokenBrand[lang]))
       utterance.voice = voice
       utterance.lang = voice.lang
       utterance.rate = 0.93

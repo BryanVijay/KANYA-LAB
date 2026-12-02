@@ -39,7 +39,7 @@
 .dial-key small { font-size: 8px; color: #cbd6ca; letter-spacing: .08em; line-height: 1; padding-top: 2px; }
 .microphone { width: 16px; height: 3px; border-radius: 6px; margin: 10px auto 0; background: #070e0a; box-shadow: 0 1px #c5dec02c; }
 
-.transcript-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: 17px 19px 12px; gap: 10px; min-width: 0; }
+.transcript-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; padding: 17px 19px 12px; gap: 10px; min-width: 0; }
 .transcript-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 11px; }
 .transcript-header h2 { font-size: 20px; line-height: 1.2; }
 .transcript-header p { margin-top: 2px; color: var(--muted); font-size: 14px; }

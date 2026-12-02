@@ -34,7 +34,7 @@ const english: Dialogue = {
   interests: ['Electronics', 'Clean energy', 'Computing'],
   answersOne: ['Switch open', 'Switch closed', 'Battery removed'],
   answersTwo: ['Power increases', 'Power stays the same', 'Power decreases'],
-  menu: 'You’re connected to STEMBridge. What would you like to explore?',
+  menu: 'You’re connected to KANYA_LAB. What would you like to explore?',
   level: 'I can suggest a study route. What level are you at?',
   interest: 'What are you most interested in?',
   back: 'Main menu',
@@ -50,7 +50,7 @@ const english: Dialogue = {
   retryTwo: 'Try again. Higher voltage pushes more current through the same resistance. Power is voltage times current.',
   complete: 'You completed the lesson. In the Pocket STEM Lab, compare the bulb at 3 volts and 6 volts to see what changes.',
   funding: 'Ask a teacher about government scholarships and fee support from nearby institutions. Check the National Scholarship Portal for official information. For vocational training, ask your local Industrial Training Institute about trades and entry requirements. Confirm eligibility and deadlines with the organisation offering the opportunity.',
-  end: 'Thanks for learning with STEMBridge. Goodbye.',
+  end: 'Thanks for learning with KANYA_LAB. Goodbye.',
   pathways: [
     [
       'After Class 10, explore a polytechnic diploma in electronics or a higher-secondary science route with Physics and Mathematics before considering engineering. Ask a teacher to help compare local institutions, travel and fees.',
@@ -76,7 +76,7 @@ const kannada: Dialogue = {
   interests: ['ಎಲೆಕ್ಟ್ರಾನಿಕ್ಸ್', 'ಶುದ್ಧ ಇಂಧನ', 'ಕಂಪ್ಯೂಟಿಂಗ್'],
   answersOne: ['ಸ್ವಿಚ್ ತೆರೆದಾಗ', 'ಸ್ವಿಚ್ ಮುಚ್ಚಿದಾಗ', 'ಬ್ಯಾಟರಿ ತೆಗೆದಾಗ'],
   answersTwo: ['ಶಕ್ತಿ ಹೆಚ್ಚುತ್ತದೆ', 'ಶಕ್ತಿ ಬದಲಾಗುವುದಿಲ್ಲ', 'ಶಕ್ತಿ ಕಡಿಮೆಯಾಗುತ್ತದೆ'],
-  menu: 'ಸ್ಟೆಮ್‌ಬ್ರಿಡ್ಜ್‌ಗೆ ಸ್ವಾಗತ. ನೀವು ಯಾವುದರ ಬಗ್ಗೆ ತಿಳಿಯಲು ಬಯಸುತ್ತೀರಿ?',
+  menu: 'KANYA_LAB‌ಗೆ ಸ್ವಾಗತ. ನೀವು ಯಾವುದರ ಬಗ್ಗೆ ತಿಳಿಯಲು ಬಯಸುತ್ತೀರಿ?',
   level: 'ನಿಮಗೆ ಸೂಕ್ತವಾದ ಅಧ್ಯಯನ ಮಾರ್ಗವನ್ನು ಸೂಚಿಸಬಹುದು. ನೀವು ಯಾವ ಹಂತದಲ್ಲಿ ಓದುತ್ತಿದ್ದೀರಿ?',
   interest: 'ನಿಮಗೆ ಯಾವುದರಲ್ಲಿ ಹೆಚ್ಚು ಆಸಕ್ತಿ ಇದೆ?',
   back: 'ಮುಖ್ಯ ಮೆನು',
@@ -92,7 +92,7 @@ const kannada: Dialogue = {
   retryTwo: 'ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ. ಅದೇ ಪ್ರತಿರೋಧದಲ್ಲಿ ವೋಲ್ಟೇಜ್ ಹೆಚ್ಚಿದಂತೆ ಪ್ರವಾಹ ಹೆಚ್ಚುತ್ತದೆ. ಶಕ್ತಿ ಎಂದರೆ ವೋಲ್ಟೇಜ್ ಮತ್ತು ಪ್ರವಾಹದ ಗುಣಲಬ್ಧ.',
   complete: 'ನೀವು ಪಾಠವನ್ನು ಮುಗಿಸಿದ್ದೀರಿ. ಪಾಕೆಟ್ ಲ್ಯಾಬ್‌ನಲ್ಲಿ 3 ವೋಲ್ಟ್ ಮತ್ತು 6 ವೋಲ್ಟ್‌ನಲ್ಲಿ ದೀಪದ ಬೆಳಕನ್ನು ಹೋಲಿಸಿ.',
   funding: 'ಸರ್ಕಾರಿ ವಿದ್ಯಾರ್ಥಿವೇತನ ಮತ್ತು ಹತ್ತಿರದ ಕಾಲೇಜುಗಳ ಶುಲ್ಕ ಸಹಾಯದ ಬಗ್ಗೆ ಶಿಕ್ಷಕರನ್ನು ಕೇಳಿ. ಅಧಿಕೃತ ಮಾಹಿತಿಗೆ ರಾಷ್ಟ್ರೀಯ ವಿದ್ಯಾರ್ಥಿವೇತನ ಪೋರ್ಟಲ್ ನೋಡಿ. ವೃತ್ತಿ ತರಬೇತಿಯ ಕೋರ್ಸ್‌ಗಳು ಮತ್ತು ಪ್ರವೇಶ ನಿಯಮಗಳ ಬಗ್ಗೆ ಹತ್ತಿರದ ಐಟಿಐಯಲ್ಲಿ ಕೇಳಿ. ಅರ್ಹತೆ ಮತ್ತು ಕೊನೆಯ ದಿನಾಂಕವನ್ನು ಸಂಬಂಧಿಸಿದ ಸಂಸ್ಥೆಯಲ್ಲಿ ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.',
-  end: 'ಸ್ಟೆಮ್‌ಬ್ರಿಡ್ಜ್ ಜೊತೆ ಕಲಿತಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು.',
+  end: 'KANYA_LAB ಜೊತೆ ಕಲಿತಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು.',
   pathways: [
     [
       '10ನೇ ತರಗತಿಯ ನಂತರ ಎಲೆಕ್ಟ್ರಾನಿಕ್ಸ್ ಪಾಲಿಟೆಕ್ನಿಕ್ ಡಿಪ್ಲೊಮಾ ನೋಡಬಹುದು. ಅಥವಾ ಪಿಯುಸಿಯಲ್ಲಿ ಭೌತಶಾಸ್ತ್ರ ಮತ್ತು ಗಣಿತ ಓದಿ ಎಂಜಿನಿಯರಿಂಗ್ ಪರಿಗಣಿಸಬಹುದು. ಹತ್ತಿರದ ಸಂಸ್ಥೆಗಳು, ಪ್ರಯಾಣ ಮತ್ತು ಶುಲ್ಕವನ್ನು ಶಿಕ್ಷಕರ ಸಹಾಯದಿಂದ ಹೋಲಿಸಿ.',
@@ -118,7 +118,7 @@ const hindi: Dialogue = {
   interests: ['इलेक्ट्रॉनिक्स', 'स्वच्छ ऊर्जा', 'कंप्यूटिंग'],
   answersOne: ['स्विच खुला हो', 'स्विच बंद हो', 'बैटरी हटा दी जाए'],
   answersTwo: ['शक्ति बढ़ती है', 'शक्ति उतनी ही रहती है', 'शक्ति घटती है'],
-  menu: 'स्टेमब्रिज में आपका स्वागत है। आप किस बारे में जानना चाहेंगी?',
+  menu: 'KANYA_LAB में आपका स्वागत है। आप किस बारे में जानना चाहेंगी?',
   level: 'मैं पढ़ाई का एक रास्ता सुझा सकती हूँ। आप किस स्तर पर पढ़ रही हैं?',
   interest: 'आपको किसमें सबसे ज़्यादा रुचि है?',
   back: 'मुख्य मेनू',
@@ -134,7 +134,7 @@ const hindi: Dialogue = {
   retryTwo: 'फिर कोशिश करें। एक ही प्रतिरोध पर अधिक वोल्टेज से अधिक धारा बहती है। शक्ति, वोल्टेज और धारा का गुणनफल है।',
   complete: 'आपने पाठ पूरा किया। पॉकेट लैब में 3 वोल्ट और 6 वोल्ट पर बल्ब की चमक की तुलना करें।',
   funding: 'सरकारी छात्रवृत्ति और पास के संस्थानों में शुल्क सहायता के बारे में किसी शिक्षक से पूछें। आधिकारिक जानकारी के लिए राष्ट्रीय छात्रवृत्ति पोर्टल देखें। व्यावसायिक प्रशिक्षण के लिए पास के आईटीआई से ट्रेड और प्रवेश शर्तों के बारे में पूछें। पात्रता और अंतिम तिथि संबंधित संस्था से जाँचें।',
-  end: 'स्टेमब्रिज के साथ सीखने के लिए धन्यवाद।',
+  end: 'KANYA_LAB के साथ सीखने के लिए धन्यवाद।',
   pathways: [
     [
       'कक्षा 10 के बाद इलेक्ट्रॉनिक्स का पॉलिटेक्निक डिप्लोमा देख सकती हैं। दूसरा रास्ता है उच्च माध्यमिक स्तर पर भौतिकी और गणित लेकर आगे इंजीनियरिंग पर विचार करना। स्थानीय संस्थानों, यात्रा और शुल्क की तुलना के लिए शिक्षक से मदद लें।',

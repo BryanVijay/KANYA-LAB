@@ -13,13 +13,19 @@ const examples: Record<Language, string> = {
   hi: 'दसवीं के बाद मैं क्या पढ़ सकती हूँ?',
 }
 
+const voiceWelcome = {
+  en: 'Welcome to KANYA_LAB. Ask me a question about science or STEM careers.',
+  kn: 'KANYA_LABಗೆ ಸ್ವಾಗತ. ವಿಜ್ಞಾನ ಅಥವಾ STEM ವೃತ್ತಿಗಳ ಬಗ್ಗೆ ಪ್ರಶ್ನೆ ಕೇಳಿ.',
+  hi: 'KANYA_LAB में आपका स्वागत है। विज्ञान या STEM करियर के बारे में सवाल पूछें।',
+} as const
+
 export function voiceButton(label = 'Ask by voice') {
   return `<button type="button" class="button primary voice-entry" data-open-voice>${icon('mic', 19)} ${label}</button>`
 }
 
 export function assistantMarkup() {
   return `<dialog class="voice-dialog" id="voice-dialog" aria-labelledby="voice-heading">
-      <div class="voice-header"><div><div class="section-label">Simulated conversational assistant</div><h2 id="voice-heading">Talk to STEMBridge</h2></div>
+      <div class="voice-header"><div><div class="section-label">Simulated conversational assistant</div><h2 id="voice-heading">Talk to KANYA_LAB</h2></div>
         <button type="button" class="voice-close" aria-label="Close voice assistant">${icon('close', 21)}</button></div>
       <div class="voice-config">
         <label>Language <span class="select-wrap"><select id="voice-language">
@@ -92,7 +98,7 @@ export function bindAssistant(dialog: HTMLDialogElement) {
 
   function addTurn(text: string, lang: Language, role: string, href?: string, label?: string) {
     const item = document.createElement('li')
-    item.className = role === 'STEMBridge' ? 'voice-reply' : 'voice-learner'
+    item.className = role === 'KANYA_LAB' ? 'voice-reply' : 'voice-learner'
     const sender = document.createElement('strong')
     sender.textContent = role
     const body = document.createElement('p')
@@ -119,9 +125,9 @@ export function bindAssistant(dialog: HTMLDialogElement) {
     addTurn(question, lang, recognized ? 'Recognized speech' : 'You')
     const reply = respond(question, lang, context)
     context = reply.context
-    if (reply.link === 'lab') addTurn(reply.text, lang, 'STEMBridge', '#lab', 'Try it in Pocket STEM Lab')
-    else if (reply.link === 'scholarship') addTurn(reply.text, lang, 'STEMBridge', 'https://scholarships.gov.in/All-Scholarships', 'National Scholarship Portal')
-    else addTurn(reply.text, lang, 'STEMBridge')
+    if (reply.link === 'lab') addTurn(reply.text, lang, 'KANYA_LAB', '#lab', 'Try it in Pocket STEM Lab')
+    else if (reply.link === 'scholarship') addTurn(reply.text, lang, 'KANYA_LAB', 'https://scholarships.gov.in/All-Scholarships', 'National Scholarship Portal')
+    else addTurn(reply.text, lang, 'KANYA_LAB')
     history.scrollTop = history.scrollHeight
     last = { text: reply.text, lang }
     speaker.play(reply.text, lang)
@@ -201,7 +207,8 @@ export function bindAssistant(dialog: HTMLDialogElement) {
   return {
     open(lang: Language, nextSource: 'phone' | 'smartphone', profile?: Profile) {
       cleanUp()
-      if (source !== nextSource) {
+      const firstInMode = source !== nextSource
+      if (firstInMode) {
         source = nextSource
         context = conversationContext(profile)
         last = undefined
@@ -215,6 +222,7 @@ export function bindAssistant(dialog: HTMLDialogElement) {
       updateLanguage()
       update('idle', 'Tap the microphone to ask a question.')
       if (!dialog.open) dialog.showModal()
+      if (firstInMode) speaker.play(voiceWelcome[lang], lang)
       window.speechSynthesis?.addEventListener('voiceschanged', updateLanguage)
       const check = new AbortController()
       capabilityCheck = check

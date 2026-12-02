@@ -1,6 +1,7 @@
 // The MediaRecorder path follows PrintBolo's bounded recording and track cleanup.
 import type { Language } from './data'
 import { speechLocales } from './speech-output'
+import { hasMicrophoneRecorder, recordingLimitMs, recordMicrophone } from './microphone'
 
 export type RecognitionMode = 'checking' | 'local' | 'browser' | 'none'
 export type InputState = 'permission' | 'recording' | 'processing'
@@ -25,11 +26,9 @@ const host = window as Window & {
 const browserSpeech = host.SpeechRecognition ?? host.webkitSpeechRecognition
 export const hasBrowserRecognition = Boolean(browserSpeech)
 const endpoint = `${import.meta.env.BASE_URL}__stembridge/voice`
-const limitMs = 16_000
-const maxBytes = 2 * 1024 * 1024
 
 export async function detectRecognition(signal: AbortSignal): Promise<RecognitionMode> {
-  if (typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof MediaRecorder !== 'undefined') {
+  if (hasMicrophoneRecorder()) {
     try {
       for (let attempt = 0; attempt < 5; attempt++) {
         const response = await fetch(`${endpoint}/status`, { cache: 'no-store', signal })
@@ -48,13 +47,14 @@ export async function detectRecognition(signal: AbortSignal): Promise<Recognitio
 type Attempt = {
   controller: AbortController
   timer?: number
-  stream?: MediaStream
-  recorder?: MediaRecorder
+  finishRecording?: () => void
   browser?: BrowserSpeech
   finishing: boolean
 }
 
 function micError(error: unknown): string {
+  if (error instanceof DOMException && error.name === 'QuotaExceededError') return 'That recording was too large. Try a shorter question.'
+  if (error instanceof DOMException && error.name === 'OperationError') return 'Recording stopped unexpectedly. Please try again.'
   if (error instanceof DOMException && ['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(error.name)) {
     return 'Microphone access was denied. Allow it in browser settings or type your question.'
   }
@@ -75,8 +75,6 @@ export function createRecognition(
     active = undefined
     window.clearTimeout(attempt.timer)
     attempt.controller.abort()
-    attempt.stream?.getTracks().forEach(track => track.stop())
-    if (attempt.recorder && attempt.recorder.state !== 'inactive') attempt.recorder.stop()
     try { attempt.browser?.abort() } catch { /* Recognition may already have ended. */ }
   }
 
@@ -87,7 +85,7 @@ export function createRecognition(
     change('processing', 'Transcribing your question…')
     window.clearTimeout(attempt.timer)
     attempt.timer = window.setTimeout(() => fail(attempt, 'Transcription timed out. Try again or type your question.'), 34_000)
-    if (attempt.recorder?.state === 'recording') attempt.recorder.stop()
+    if (attempt.finishRecording) attempt.finishRecording()
     else if (attempt.browser) {
       try { attempt.browser.stop() } catch { fail(attempt, 'Speech recognition ended. Please try again.') }
     }
@@ -107,46 +105,26 @@ export function createRecognition(
   }
 
   async function local(attempt: Attempt, lang: Language) {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    const audio = await recordMicrophone(attempt.controller.signal, finish => {
+      attempt.finishRecording = finish
+      change('recording', 'Recording… Speak now, then tap Finish.')
+      attempt.timer = window.setTimeout(stop, recordingLimitMs)
     })
-    if (attempt !== active) {
-      stream.getTracks().forEach(track => track.stop())
-      return
+    if (attempt !== active) return
+    if (!audio.size) return fail(attempt, 'No audio was captured. Please try again.')
+    if (!attempt.finishing) stop()
+    try {
+      const response = await fetch(`${endpoint}/transcribe?lang=${lang}`, {
+        method: 'POST',
+        body: audio,
+        signal: attempt.controller.signal,
+      })
+      const outcome = await response.json()
+      if (!response.ok) return fail(attempt, outcome.error ?? 'Local transcription is unavailable.')
+      deliver(attempt, outcome.text, lang)
+    } catch {
+      fail(attempt, 'Local transcription is unavailable. You can still type your question.')
     }
-    attempt.stream = stream
-    const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported(type))
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-    attempt.recorder = recorder
-    const chunks: Blob[] = []
-    let size = 0
-    recorder.ondataavailable = event => {
-      if (attempt !== active || !event.data.size) return
-      size += event.data.size
-      if (size > maxBytes) fail(attempt, 'That recording was too large. Try a shorter question.')
-      else chunks.push(event.data)
-    }
-    recorder.onerror = () => fail(attempt, 'Recording stopped unexpectedly. Please try again.')
-    recorder.onstop = async () => {
-      stream.getTracks().forEach(track => track.stop())
-      if (attempt !== active) return
-      if (!size) return fail(attempt, 'No audio was captured. Please try again.')
-      try {
-        const response = await fetch(`${endpoint}/transcribe?lang=${lang}`, {
-          method: 'POST',
-          body: new Blob(chunks, { type: recorder.mimeType }),
-          signal: attempt.controller.signal,
-        })
-        const outcome = await response.json()
-        if (!response.ok) return fail(attempt, outcome.error ?? 'Local transcription is unavailable.')
-        deliver(attempt, outcome.text, lang)
-      } catch {
-        fail(attempt, 'Local transcription is unavailable. You can still type your question.')
-      }
-    }
-    recorder.start(250)
-    change('recording', 'Recording… Speak now, then tap Finish.')
-    attempt.timer = window.setTimeout(stop, limitMs)
   }
 
   function browser(attempt: Attempt, lang: Language) {
@@ -161,7 +139,7 @@ export function createRecognition(
       if (active !== attempt) return
       window.clearTimeout(attempt.timer)
       change('recording', 'Listening… Speak now, then tap Finish.')
-      attempt.timer = window.setTimeout(stop, limitMs)
+      attempt.timer = window.setTimeout(stop, recordingLimitMs)
     }
     recognition.onresult = event => {
       transcript = Array.from(event.results).map(row => row[0]?.transcript ?? '').join(' ')

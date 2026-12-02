@@ -1,4 +1,9 @@
 const icons: Record<string, string> = {
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m1 3a4 4 0 0 1 4 4v2"/>',
+  message: '<path d="M20 11a8 8 0 0 1-8 8H5l1.4-3A8 8 0 1 1 20 11Z"/><path d="M9 9h6m-6 4h4"/>',
+  droplet: '<path d="M12 3C10 6 5 10.6 5 15a7 7 0 0 0 14 0c0-4.4-5-9-7-12Z"/><path d="M8 15a4 4 0 0 0 4 4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+  sensor: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3m-10-3h2"/>',
   mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5m-3 0h6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   bridge: '<path d="M2 19h20M5 19V9m14 10V9M5 13c4 .1 5-5 7-5s3 5.1 7 5M8 19v-7m8 7v-7"/><path d="M12 2v3m-3-1 1 1m5-1-1 1"/>',

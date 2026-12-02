@@ -74,7 +74,7 @@ function localSpeech(python, model) {
       if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, { state })
       if (req.method !== 'POST' || url.pathname !== '/transcribe') return next()
       if (req.headers.origin && ![`http://${req.headers.host}`, `https://${req.headers.host}`].includes(req.headers.origin)) {
-        return send(res, 403, { error: 'Open STEMBridge directly to use local voice.' })
+        return send(res, 403, { error: 'Open KANYA_LAB directly to use local voice.' })
       }
       const language = url.searchParams.get('lang')
       if (!['en', 'kn', 'hi'].includes(language)) return send(res, 400, { error: 'Select a supported language.' })
