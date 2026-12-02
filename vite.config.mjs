@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
@@ -109,7 +110,19 @@ function localSpeech(python, model) {
   return { name: 'stembridge-local-speech', configureServer: configure, configurePreviewServer: configure }
 }
 
+const rootDir = dirname(fileURLToPath(import.meta.url))
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'STEMBRIDGE_WHISPER_')
-  return { plugins: [localSpeech(env.STEMBRIDGE_WHISPER_PYTHON, env.STEMBRIDGE_WHISPER_MODEL)] }
+  return {
+    plugins: [localSpeech(env.STEMBRIDGE_WHISPER_PYTHON, env.STEMBRIDGE_WHISPER_MODEL)],
+    build: {
+      rollupOptions: {
+        input: {
+          main: resolve(rootDir, 'index.html'),
+          lens: resolve(rootDir, 'lens.html'),
+        },
+      },
+    },
+  }
 })
