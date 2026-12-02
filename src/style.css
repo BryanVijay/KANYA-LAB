@@ -223,8 +223,8 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
   .hero-figure { height: 398px; }
 }
 @media (max-width: 1320px) {
-  .header-inner { grid-template-columns: 1fr auto; min-height: 0; padding-top: 9px; }
-  .header-inner nav { grid-column: 1 / -1; grid-row: 2; width: 100%; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; padding-bottom: 8px; }
+  .header-inner { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding-top: 9px; }
+  .header-inner nav { grid-column: 1 / -1; grid-row: 2; width: 100%; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; padding-bottom: 8px; }
   .header-inner nav a { justify-content: center; padding: 7px 3px; min-height: 40px; gap: 4px; }
   .prototype { grid-column: 2; grid-row: 1; }
 }
@@ -232,7 +232,10 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
   .header-inner nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
-  .header-inner nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .header-inner nav a { white-space: normal; text-align: center; line-height: 1.2; }
+}
+@media (min-width: 1321px) {
+  .header-inner nav svg { display: none; }
 }
 @media (max-width: 760px) {
   .hero { grid-template-columns: 1fr; gap: 22px; }
@@ -253,7 +256,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
   .container { width: calc(100% - 28px); }
   .header-inner nav a { font-size: 11px; letter-spacing: -.03em; }
   .header-inner nav a svg { display: none; }
-  .prototype { font-size: 10.5px; gap: 5px; }
+  .prototype { font-size: 10.5px; gap: 5px; max-width: 110px; white-space: normal; text-align: right; }
   .brand { font-size: 21px; }
   .brand-mark { width: 33px; height: 33px; border-radius: 9px; }
   .button { padding-inline: 12px; font-size: 14px; }

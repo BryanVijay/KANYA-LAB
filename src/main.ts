@@ -6,9 +6,11 @@ import { bindPhone, phonePage } from './phone'
 import { assistantMarkup, bindAssistant, voiceButton } from './voice-assistant'
 import { bindDailyLab, dailyPage, missionCareerMarkup } from './daily-lab'
 import { bindDidiPods, didiPodsPage } from './didi-pods'
+import { bindTwinLab, twinLabPage } from './twinlab'
 
 const views = {
   home: { label: 'Home', icon: 'home' },
+  twinlab: { label: 'TwinLab', icon: 'flask' },
   phone: { label: 'Basic Phone', icon: 'phone' },
   profile: { label: 'Student Profile', icon: 'user' },
   daily: { label: 'Daily STEM Lab', icon: 'leaf' },
@@ -65,9 +67,9 @@ function homePage() {
         <div class="hero-copy">
           <div class="hero-eyebrow"><span></span> STEM EDUCATION FOR GIRLS AND WOMEN IN RURAL INDIA</div>
           <h1 id="hero-heading">Turning everyday life<br class="hero-break"> into a <em>STEM laboratory.</em></h1>
-          <p>Explore the science behind clean water, solar power and safe grain storage. Try everyday missions in the app or through the simulated button-phone call.</p>
+          <p>Predict how a pendulum will swing, test a virtual model, then compare it with your own measurements using a string and a small weight.</p>
           <div class="hero-actions">
-            <a class="button primary" href="#daily">${icon('flask', 18)} Explore Daily STEM Lab</a>
+            <a class="button primary" href="#twinlab">${icon('flask', 18)} Start the TwinLab experiment</a>
             <a class="button secondary" href="#phone">${icon('phone', 18)} Try Basic Phone Mode</a>
             <a class="button secondary" href="#profile">Start the demo</a>
           </div>
@@ -313,7 +315,7 @@ function render({ focus = false } = {}) {
   assistant.close()
   disposeView?.()
   disposeView = undefined
-  const pages = { home: homePage, phone: phonePage, profile: profilePage, daily: dailyPage, lab: labPage, roadmap: roadmapPage, pods: didiPodsPage }
+  const pages = { home: homePage, phone: phonePage, profile: profilePage, daily: dailyPage, lab: labPage, roadmap: roadmapPage, pods: didiPodsPage, twinlab: twinLabPage }
   content.innerHTML = pages[activeView]()
   for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {
     if (link.dataset.nav === activeView) link.setAttribute('aria-current', 'page')
@@ -324,6 +326,7 @@ function render({ focus = false } = {}) {
   if (activeView === 'profile') bindProfile()
   if (activeView === 'lab') bindLab()
   if (activeView === 'daily') bindDailyLab(content, language)
+  if (activeView === 'twinlab') disposeView = bindTwinLab(content, language)
   if (activeView === 'pods') disposeView = bindDidiPods(content, language)
   if (activeView === 'phone') disposeView = bindPhone(content, lang => assistant.open(lang, 'phone'))
   else content.querySelector('[data-open-voice]')?.addEventListener('click', () => {

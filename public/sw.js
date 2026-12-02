@@ -1,6 +1,6 @@
 const scope = self.registration.scope
 const cachePrefix = `stembridge:${scope}:`
-const cacheName = `${cachePrefix}v6`
+const cacheName = `${cachePrefix}v7`
 const shellUrl = new URL('./', scope).href
 const podAudio = ['en', 'hi', 'kn'].flatMap(lang =>
   ['engineering', 'costs', 'scholarships', 'confidence'].map(topic =>
