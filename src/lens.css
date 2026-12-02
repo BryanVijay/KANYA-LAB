@@ -81,6 +81,10 @@ button {
   background: #091510;
 }
 
+.lens-video.mirrored {
+  transform: scaleX(-1);
+}
+
 .lens-sim-canvas {
   display: block;
 }
@@ -288,6 +292,31 @@ button {
 
 .telemetry-chip.status-lost strong {
   color: var(--lens-danger);
+}
+
+.telemetry-chip.gesture-grabbed strong {
+  color: #7ee8ff;
+}
+
+.telemetry-chip.gesture-hover strong {
+  color: var(--lens-gold);
+}
+
+.gesture-chip-btn {
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--lens-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--lens-text);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.gesture-chip-btn.active {
+  border-color: #63d8ff;
+  background: rgba(99, 216, 255, 0.2);
+  color: #dff8ff;
 }
 
 .color-swatch {

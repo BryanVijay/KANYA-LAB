@@ -26,6 +26,14 @@ import type { TrackingFrameResult } from './lens-tracker'
 import { PendulumSimulator } from './lens-simulator'
 import { requestRearCamera, stopMediaStream } from './lens-camera'
 import type { CameraStatus } from './lens-camera'
+import {
+  HAND_CONNECTIONS,
+  JarvisGestureController,
+  computeNormalizedPinchMetrics,
+  mapHandLandmarkToViewport,
+} from './lens-gesture'
+import type { GestureFrameOutput, NormalizedLandmark2D } from './lens-gesture'
+import { LocalHandLandmarkerService } from './lens-hand-landmarker'
 
 type LabMode = 'ar-virtual' | 'physical' | 'virtual-bench'
 type ToolMode = 'pivot' | 'bob' | 'pick-color'
@@ -54,6 +62,13 @@ interface AppState {
   arReleaseAngleDeg: number
   arElapsedSec: number
   arIsGrabbed: boolean
+  // JARVIS Hand Gesture state
+  gestureEnabled: boolean
+  showSkeleton: boolean
+  mirrorVideo: boolean
+  handLandmarks: ReadonlyArray<NormalizedLandmark2D>
+  gestureOutput: GestureFrameOutput
+  lastHandInferPerfMs: number
   // P0 Stopwatch & Manual Counter (Physical & Virtual Bench)
   stopwatchRunning: boolean
   stopwatchStartPerfMs: number
@@ -128,6 +143,10 @@ root.innerHTML = `
         <div class="telemetry-chip" id="hud-angle-chip" hidden>
           <span>θ:</span>
           <strong id="hud-angle-label">0.0°</strong>
+        </div>
+        <div class="telemetry-chip" id="hud-gesture-chip" hidden>
+          <span>Hand:</span>
+          <strong id="hud-gesture-label">Loading</strong>
         </div>
         <div class="telemetry-chip" id="hud-track-chip" hidden>
           <span class="color-swatch" id="hud-color-swatch"></span>
@@ -206,6 +225,11 @@ root.innerHTML = `
           <button type="button" class="action-btn primary" id="ar-release-btn">Release θ</button>
           <button type="button" class="action-btn secondary" id="ar-pause-btn">Pause</button>
           <button type="button" class="action-btn secondary" id="ar-recenter-btn">Reset &amp; Center</button>
+        </div>
+        <div class="ar-controls-row">
+          <button type="button" class="gesture-chip-btn active" id="gesture-toggle-btn">Hand AI: On</button>
+          <button type="button" class="gesture-chip-btn active" id="skeleton-toggle-btn">Skeleton: On</button>
+          <button type="button" class="gesture-chip-btn" id="mirror-toggle-btn">Mirror: Off</button>
         </div>
       </div>
 
@@ -365,6 +389,8 @@ const hudLengthLabel = document.querySelector<HTMLElement>('#hud-length-label')!
 const hudTheoryLabel = document.querySelector<HTMLElement>('#hud-theory-label')!
 const hudAngleChip = document.querySelector<HTMLElement>('#hud-angle-chip')!
 const hudAngleLabel = document.querySelector<HTMLElement>('#hud-angle-label')!
+const hudGestureChip = document.querySelector<HTMLElement>('#hud-gesture-chip')!
+const hudGestureLabel = document.querySelector<HTMLElement>('#hud-gesture-label')!
 const hudTrackChip = document.querySelector<HTMLElement>('#hud-track-chip')!
 const hudColorSwatch = document.querySelector<HTMLElement>('#hud-color-swatch')!
 const hudTrackLabel = document.querySelector<HTMLElement>('#hud-track-label')!
@@ -395,6 +421,9 @@ const arLiveAngleVal = document.querySelector<HTMLElement>('#ar-live-angle-val')
 const arReleaseBtn = document.querySelector<HTMLButtonElement>('#ar-release-btn')!
 const arPauseBtn = document.querySelector<HTMLButtonElement>('#ar-pause-btn')!
 const arRecenterBtn = document.querySelector<HTMLButtonElement>('#ar-recenter-btn')!
+const gestureToggleBtn = document.querySelector<HTMLButtonElement>('#gesture-toggle-btn')!
+const skeletonToggleBtn = document.querySelector<HTMLButtonElement>('#skeleton-toggle-btn')!
+const mirrorToggleBtn = document.querySelector<HTMLButtonElement>('#mirror-toggle-btn')!
 
 const manualPanel = document.querySelector<HTMLElement>('#manual-panel')!
 const manualSourceTag = document.querySelector<HTMLElement>('#manual-source-tag')!
@@ -438,6 +467,20 @@ const tracker = new BobColorTracker()
 const physicalCycleDetector = new OscillationCycleDetector()
 const arCycleDetector = new OscillationCycleDetector()
 const simulator = new PendulumSimulator()
+const handLandmarker = new LocalHandLandmarkerService()
+const jarvisGesture = new JarvisGestureController()
+
+const emptyGestureOutput: GestureFrameOutput = {
+  state: 'idle',
+  cursorView: null,
+  smoothedPinchRatio: null,
+  isPinching: false,
+  isHoveringBob: false,
+  shouldGrabBob: false,
+  shouldMoveGrabbedBob: false,
+  shouldReleaseBob: false,
+  releaseReason: null,
+}
 
 let activeStream: MediaStream | null = null
 let rafId: number | null = null
@@ -459,6 +502,12 @@ const state: AppState = {
   arReleaseAngleDeg: 14,
   arElapsedSec: 0,
   arIsGrabbed: false,
+  gestureEnabled: true,
+  showSkeleton: true,
+  mirrorVideo: false,
+  handLandmarks: [],
+  gestureOutput: emptyGestureOutput,
+  lastHandInferPerfMs: 0,
   stopwatchRunning: false,
   stopwatchStartPerfMs: 0,
   stopwatchAccumulatedMs: 0,
@@ -525,6 +574,15 @@ function activateVirtualBench(reasonState: CameraStatus, message: string): void 
   syncUI()
 }
 
+async function initGestureModel(): Promise<void> {
+  if (!state.gestureEnabled || state.labMode !== 'ar-virtual' || state.cameraState !== 'active') return
+  const ok = await handLandmarker.ensureInitialized()
+  if (!ok && state.labMode === 'ar-virtual') {
+    showToast(handLandmarker.getErrorMessage() || 'Hand model unavailable — touch controls active.')
+  }
+  syncUI()
+}
+
 async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promise<void> {
   clearCameraWaitTimer()
   state.labMode = targetMode
@@ -537,6 +595,9 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
 
   if (activeStream) {
     state.cameraState = 'active'
+    if (targetMode === 'ar-virtual' && state.gestureEnabled) {
+      void initGestureModel()
+    }
     syncUI()
     return
   }
@@ -569,6 +630,9 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
   state.cameraState = 'active'
   state.cameraMessage = ''
   cameraBanner.hidden = true
+  if (state.labMode === 'ar-virtual' && state.gestureEnabled) {
+    void initGestureModel()
+  }
   syncUI()
 }
 
@@ -729,6 +793,51 @@ function syncUI(): void {
   arAngleSliderVal.textContent = `${Math.round(Math.abs(state.arReleaseAngleDeg))}°`
   arSourceTag.textContent = state.cameraState === 'active' ? 'AR · Live Cam' : 'AR · Preparing Cam'
   arPauseBtn.textContent = simulator.isRunning() ? 'Pause' : 'Resume'
+
+  videoEl.classList.toggle('mirrored', state.mirrorVideo)
+  gestureToggleBtn.textContent = state.gestureEnabled ? 'Hand AI: On' : 'Hand AI: Off'
+  gestureToggleBtn.classList.toggle('active', state.gestureEnabled)
+  skeletonToggleBtn.textContent = state.showSkeleton ? 'Skeleton: On' : 'Skeleton: Off'
+  skeletonToggleBtn.classList.toggle('active', state.showSkeleton && state.gestureEnabled)
+  skeletonToggleBtn.disabled = !state.gestureEnabled
+  mirrorToggleBtn.textContent = state.mirrorVideo ? 'Mirror: On' : 'Mirror: Off'
+  mirrorToggleBtn.classList.toggle('active', state.mirrorVideo)
+
+  hudGestureChip.hidden = !isArMode
+  hudGestureChip.classList.remove('status-locked', 'status-weak', 'status-lost', 'gesture-grabbed', 'gesture-hover')
+  if (isArMode) {
+    const modelStatus = handLandmarker.getStatus()
+    if (!state.gestureEnabled) {
+      hudGestureLabel.textContent = 'Touch Only'
+    } else if (modelStatus === 'loading') {
+      hudGestureLabel.textContent = 'Loading Model…'
+    } else if (modelStatus === 'error') {
+      hudGestureChip.classList.add('status-lost')
+      hudGestureLabel.textContent = 'Model Unavailable'
+    } else if (state.cameraState !== 'active') {
+      hudGestureLabel.textContent = 'Waiting Cam'
+    } else {
+      const gState = state.gestureOutput.state
+      if (gState === 'grabbed') {
+        hudGestureChip.classList.add('gesture-grabbed')
+        hudGestureLabel.textContent = 'Grabbed'
+      } else if (gState === 'hover') {
+        hudGestureChip.classList.add('gesture-hover')
+        hudGestureLabel.textContent = 'Hover · Pinch'
+      } else if (gState === 'released') {
+        hudGestureChip.classList.add('status-locked')
+        hudGestureLabel.textContent = 'Released'
+      } else if (gState === 'hand-lost') {
+        hudGestureChip.classList.add('status-lost')
+        hudGestureLabel.textContent = 'Hand Lost'
+      } else if (gState === 'ready') {
+        hudGestureChip.classList.add('status-locked')
+        hudGestureLabel.textContent = 'Hand Ready'
+      } else {
+        hudGestureLabel.textContent = 'Show Hand'
+      }
+    }
+  }
 
   const arSnap = arCycleDetector.getSnapshot()
   arElapsedVal.textContent = `${state.arElapsedSec.toFixed(2)} s`
@@ -989,6 +1098,111 @@ function drawMotionTrail(ctx: CanvasRenderingContext2D, nowPerfMs: number): void
   ctx.restore()
 }
 
+function drawJarvisOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  bob: Point2D,
+): void {
+  const srcW = videoEl.videoWidth
+  const srcH = videoEl.videoHeight
+  if (srcW <= 0 || srcH <= 0) return
+
+  const gOut = state.gestureOutput
+
+  // Highlight bob when hand cursor approaches or grabs it
+  if (gOut.isHoveringBob || gOut.state === 'grabbed') {
+    ctx.save()
+    const color = gOut.state === 'grabbed' ? 'rgba(126, 232, 255, 0.92)' : 'rgba(229, 190, 103, 0.9)'
+    ctx.strokeStyle = color
+    ctx.lineWidth = 2.5
+    ctx.setLineDash([7, 5])
+    ctx.beginPath()
+    ctx.arc(bob.x, bob.y, 34, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // Optional JARVIS hand skeleton
+  if (state.showSkeleton && state.handLandmarks.length >= 21) {
+    const mapped = state.handLandmarks.map(lm =>
+      mapHandLandmarkToViewport(lm, {
+        viewW: width,
+        viewH: height,
+        srcW,
+        srcH,
+        mirroredX: state.mirrorVideo,
+      }),
+    )
+
+    ctx.save()
+    ctx.strokeStyle =
+      gOut.state === 'grabbed' ? 'rgba(126, 232, 255, 0.72)' : 'rgba(87, 197, 138, 0.55)'
+    ctx.lineWidth = 1.8
+    for (const [aIdx, bIdx] of HAND_CONNECTIONS) {
+      const a = mapped[aIdx]
+      const b = mapped[bIdx]
+      ctx.beginPath()
+      ctx.moveTo(a.x, a.y)
+      ctx.lineTo(b.x, b.y)
+      ctx.stroke()
+    }
+
+    for (let i = 0; i < mapped.length; i += 1) {
+      const pt = mapped[i]
+      const isPinchTip = i === 4 || i === 8
+      ctx.fillStyle = isPinchTip ? '#e5be67' : 'rgba(126, 232, 255, 0.85)'
+      ctx.beginPath()
+      ctx.arc(pt.x, pt.y, isPinchTip ? 4.5 : 2.5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
+  // Subtle JARVIS cursor at thumb/index midpoint
+  if (gOut.cursorView) {
+    const c = gOut.cursorView
+    const ringColor =
+      gOut.state === 'grabbed'
+        ? '#7ee8ff'
+        : gOut.state === 'hover'
+          ? '#e5be67'
+          : gOut.state === 'released'
+            ? '#57c58a'
+            : 'rgba(126, 232, 255, 0.88)'
+
+    ctx.save()
+    ctx.strokeStyle = ringColor
+    ctx.lineWidth = 2.2
+    const outerR = gOut.isPinching ? 13 : 18
+    for (let k = 0; k < 4; k += 1) {
+      const start = (k * Math.PI) / 2 + 0.2
+      const end = start + Math.PI / 2 - 0.4
+      ctx.beginPath()
+      ctx.arc(c.x, c.y, outerR, start, end)
+      ctx.stroke()
+    }
+
+    ctx.fillStyle = ringColor
+    ctx.beginPath()
+    ctx.arc(c.x, c.y, gOut.isPinching ? 4.5 : 3, 0, Math.PI * 2)
+    ctx.fill()
+
+    const stateTag =
+      gOut.state === 'grabbed'
+        ? 'GRABBED'
+        : gOut.state === 'hover'
+          ? 'PINCH TO GRAB'
+          : gOut.state === 'released'
+            ? 'RELEASED'
+            : 'READY'
+    ctx.font = '700 10px ui-monospace, monospace'
+    ctx.fillStyle = ringColor
+    ctx.fillText(stateTag, c.x + outerR + 7, c.y + 3)
+    ctx.restore()
+  }
+}
+
 function renderOverlay(width: number, height: number, nowPerfMs: number): void {
   overlayCtx.clearRect(0, 0, width, height)
 
@@ -1001,6 +1215,10 @@ function renderOverlay(width: number, height: number, nowPerfMs: number): void {
       showBackdrop: false,
       isGrabbed: state.arIsGrabbed,
     })
+
+    if (state.gestureEnabled && state.cameraState === 'active') {
+      drawJarvisOverlay(overlayCtx, width, height, bob)
+    }
 
     // Subtle drag handle callout on virtual bob when grabbed or paused
     const angleDeg = simulator.getAngleDeg()
@@ -1083,6 +1301,75 @@ function tickFrame(nowPerfMs: number): void {
   const { width, height } = resizeCanvasesIfNeeded()
 
   if (state.labMode === 'ar-virtual') {
+    // Throttled on-device MediaPipe hand tracking (~22 Hz max) so simulation rendering stays smooth
+    if (
+      state.gestureEnabled &&
+      state.cameraState === 'active' &&
+      handLandmarker.getStatus() === 'ready' &&
+      state.draggingTarget === null &&
+      nowPerfMs - state.lastHandInferPerfMs >= 45
+    ) {
+      state.lastHandInferPerfMs = nowPerfMs
+      const sample = handLandmarker.detectFrame(videoEl, nowPerfMs)
+      if (sample !== null) {
+        const { pivot, bob } = simulator.getPivotAndBob(width, height)
+        if (sample.detected) {
+          state.handLandmarks = sample.landmarks
+          const pinch = computeNormalizedPinchMetrics(sample.landmarks)
+          const cursorView =
+            pinch && videoEl.videoWidth > 0 && videoEl.videoHeight > 0
+              ? mapHandLandmarkToViewport(pinch.midpointNorm, {
+                  viewW: width,
+                  viewH: height,
+                  srcW: videoEl.videoWidth,
+                  srcH: videoEl.videoHeight,
+                  mirroredX: state.mirrorVideo,
+                })
+              : null
+          state.gestureOutput = jarvisGesture.update({
+            nowMs: nowPerfMs,
+            handDetected: true,
+            confidence: sample.confidence,
+            cursorView,
+            normalizedPinchRatio: pinch?.normalizedPinchRatio ?? null,
+            bobView: bob,
+          })
+        } else {
+          state.handLandmarks = []
+          state.gestureOutput = jarvisGesture.update({
+            nowMs: nowPerfMs,
+            handDetected: false,
+            confidence: 0,
+            cursorView: null,
+            normalizedPinchRatio: null,
+            bobView: bob,
+          })
+        }
+
+        const gOut = state.gestureOutput
+        if (gOut.shouldGrabBob) {
+          state.arIsGrabbed = true
+          simulator.setRunning(false)
+          state.trail = []
+        }
+        if (gOut.shouldMoveGrabbedBob && gOut.cursorView) {
+          const pulledAngle = Math.max(-60, Math.min(60, angleFromVerticalDeg(pivot, gOut.cursorView)))
+          simulator.setAngleDeg(pulledAngle, true)
+          state.arReleaseAngleDeg = Math.max(2, Math.round(Math.abs(pulledAngle)))
+        }
+        if (gOut.shouldReleaseBob) {
+          state.arIsGrabbed = false
+          arCycleDetector.reset()
+          state.arElapsedSec = 0
+          state.trail = []
+          simulator.releaseFromCurrentAngle()
+          if (gOut.releaseReason === 'hand-lost') {
+            showToast('Hand tracking lost — pendulum released safely')
+          }
+        }
+      }
+    }
+
     if (simulator.isRunning() && !state.arIsGrabbed) {
       simulator.step(dtSec)
       state.arElapsedSec += dtSec
@@ -1298,6 +1585,33 @@ arRecenterBtn.addEventListener('click', () => {
   state.arReleaseAngleDeg = 14
   resetArSession(true)
   showToast('Reset & centered virtual apparatus')
+  syncUI()
+})
+
+gestureToggleBtn.addEventListener('click', () => {
+  state.gestureEnabled = !state.gestureEnabled
+  if (!state.gestureEnabled) {
+    if (state.gestureOutput.state === 'grabbed') {
+      state.arIsGrabbed = false
+      simulator.releaseFromCurrentAngle()
+    }
+    jarvisGesture.reset()
+    state.handLandmarks = []
+    state.gestureOutput = emptyGestureOutput
+  } else if (state.labMode === 'ar-virtual' && state.cameraState === 'active') {
+    void initGestureModel()
+  }
+  syncUI()
+})
+
+skeletonToggleBtn.addEventListener('click', () => {
+  state.showSkeleton = !state.showSkeleton
+  syncUI()
+})
+
+mirrorToggleBtn.addEventListener('click', () => {
+  state.mirrorVideo = !state.mirrorVideo
+  jarvisGesture.reset()
   syncUI()
 })
 
@@ -1717,14 +2031,20 @@ for (const closeBtn of Array.from(document.querySelectorAll<HTMLButtonElement>('
   })
 }
 
-// Cleanup camera tracks when leaving experience
-window.addEventListener('pagehide', stopCameraStream)
-window.addEventListener('beforeunload', stopCameraStream)
-exitLensBtn.addEventListener('click', () => {
+// Cleanup camera tracks and MediaPipe resources when leaving experience
+function cleanupResources(): void {
   clearCameraWaitTimer()
-  if (rafId !== null) window.cancelAnimationFrame(rafId)
+  if (rafId !== null) {
+    window.cancelAnimationFrame(rafId)
+    rafId = null
+  }
   stopCameraStream()
-})
+  handLandmarker.dispose()
+}
+
+window.addEventListener('pagehide', cleanupResources)
+window.addEventListener('beforeunload', cleanupResources)
+exitLensBtn.addEventListener('click', cleanupResources)
 
 // Boot sequence: AR Virtual Lab is the primary mode
 const params = new URLSearchParams(window.location.search)

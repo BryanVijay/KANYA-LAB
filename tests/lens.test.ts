@@ -25,6 +25,12 @@ import {
 } from '../src/lens-storage.ts'
 import { requestRearCamera, stopMediaStream } from '../src/lens-camera.ts'
 import { PendulumSimulator } from '../src/lens-simulator.ts'
+import {
+  JarvisGestureController,
+  computeNormalizedPinchMetrics,
+  mapHandLandmarkToViewport,
+} from '../src/lens-gesture.ts'
+import type { NormalizedLandmark2D } from '../src/lens-gesture.ts'
 
 class MemoryStorage implements Storage {
   private data = new Map<string, string>()
@@ -330,4 +336,189 @@ test('PendulumSimulator supports custom pivot placement, touch displacement, and
   assert.equal(saved.length, 1)
   assert.equal(saved[0].sourceMode, 'ar-virtual')
   assert.equal(saved[0].timingMethod, 'ar-sim')
+})
+
+function makeHandLandmarks(opts: {
+  wrist: [number, number]
+  middleMcp: [number, number]
+  thumbTip: [number, number]
+  indexTip: [number, number]
+}): NormalizedLandmark2D[] {
+  const arr: NormalizedLandmark2D[] = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }))
+  arr[0] = { x: opts.wrist[0], y: opts.wrist[1] }
+  arr[4] = { x: opts.thumbTip[0], y: opts.thumbTip[1] }
+  arr[5] = { x: opts.middleMcp[0] - 0.04, y: opts.middleMcp[1] }
+  arr[8] = { x: opts.indexTip[0], y: opts.indexTip[1] }
+  arr[9] = { x: opts.middleMcp[0], y: opts.middleMcp[1] }
+  arr[17] = { x: opts.middleMcp[0] + 0.04, y: opts.middleMcp[1] + 0.01 }
+  return arr
+}
+
+test('computeNormalizedPinchMetrics is scale-invariant and mapHandLandmarkToViewport handles mirroring', () => {
+  // Near hand (palm span = 0.20, tip distance = 0.06 -> ratio = 0.30)
+  const nearHand = makeHandLandmarks({
+    wrist: [0.5, 0.7],
+    middleMcp: [0.5, 0.5],
+    thumbTip: [0.47, 0.45],
+    indexTip: [0.53, 0.45],
+  })
+  const nearMetrics = computeNormalizedPinchMetrics(nearHand)!
+  assert.ok(Math.abs(nearMetrics.normalizedPinchRatio - 0.3) < 1e-6)
+  assert.ok(Math.abs(nearMetrics.midpointNorm.x - 0.5) < 1e-6)
+  assert.ok(Math.abs(nearMetrics.midpointNorm.y - 0.45) < 1e-6)
+
+  // Far hand (half size: palm span = 0.10, tip distance = 0.03 -> same ratio = 0.30)
+  const farHand = makeHandLandmarks({
+    wrist: [0.5, 0.6],
+    middleMcp: [0.5, 0.5],
+    thumbTip: [0.485, 0.45],
+    indexTip: [0.515, 0.45],
+  })
+  const farMetrics = computeNormalizedPinchMetrics(farHand)!
+  assert.ok(Math.abs(farMetrics.normalizedPinchRatio - 0.3) < 1e-6)
+
+  // Cover mapping + X mirror test (1280x720 source in 390x844 mobile portrait)
+  const normalPt = mapHandLandmarkToViewport(
+    { x: 0.25, y: 0.5 },
+    { viewW: 390, viewH: 844, srcW: 1280, srcH: 720, mirroredX: false },
+  )
+  const mirroredPt = mapHandLandmarkToViewport(
+    { x: 0.25, y: 0.5 },
+    { viewW: 390, viewH: 844, srcW: 1280, srcH: 720, mirroredX: true },
+  )
+  assert.ok(Math.abs(normalPt.x + mirroredPt.x - 390) < 1e-6)
+  assert.ok(Math.abs(normalPt.y - 422) < 1e-6)
+})
+
+test('JarvisGestureController handles hover, pinch hysteresis, grab/drag, release, and hand-loss safety', () => {
+  const controller = new JarvisGestureController({
+    pinchEnterRatio: 0.44,
+    pinchReleaseRatio: 0.62,
+    grabRadiusPx: 60,
+    minConfidence: 0.52,
+    cursorAlpha: 1, // direct for deterministic assertion
+    ratioAlpha: 1,
+    handLossGraceMs: 200,
+    releaseDisplayMs: 500,
+  })
+  const bob = { x: 200, y: 300 }
+
+  // 1. Hand far from bob -> ready
+  let out = controller.update({
+    nowMs: 100,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 40, y: 80 },
+    normalizedPinchRatio: 0.9,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'ready')
+  assert.equal(out.shouldGrabBob, false)
+
+  // 2. Pinching far from bob should NOT grab
+  out = controller.update({
+    nowMs: 140,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 40, y: 80 },
+    normalizedPinchRatio: 0.3,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'ready')
+  assert.equal(out.shouldGrabBob, false)
+
+  // 3. Open hand approaches bob -> hover highlight
+  out = controller.update({
+    nowMs: 200,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 195, y: 295 },
+    normalizedPinchRatio: 0.85,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'hover')
+  assert.equal(out.isHoveringBob, true)
+
+  // 4. Pinch near bob -> grabbed
+  out = controller.update({
+    nowMs: 250,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 205, y: 302 },
+    normalizedPinchRatio: 0.35,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'grabbed')
+  assert.equal(out.shouldGrabBob, true)
+  assert.equal(out.shouldMoveGrabbedBob, true)
+
+  // 5. Ratio rises slightly to 0.52 (inside hysteresis band 0.44..0.62) -> remains grabbed
+  out = controller.update({
+    nowMs: 300,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 270, y: 280 },
+    normalizedPinchRatio: 0.52,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'grabbed')
+  assert.equal(out.shouldMoveGrabbedBob, true)
+  assert.equal(out.shouldReleaseBob, false)
+
+  // 6. Open pinch >= 0.62 -> released cleanly
+  out = controller.update({
+    nowMs: 350,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 275, y: 280 },
+    normalizedPinchRatio: 0.78,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'released')
+  assert.equal(out.shouldReleaseBob, true)
+  assert.equal(out.releaseReason, 'pinch-open')
+
+  // 7. Re-grab and lose hand beyond grace period -> safe hand-lost release
+  controller.update({
+    nowMs: 1000,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 200, y: 300 },
+    normalizedPinchRatio: 0.85,
+    bobView: bob,
+  })
+  controller.update({
+    nowMs: 1040,
+    handDetected: true,
+    confidence: 0.9,
+    cursorView: { x: 200, y: 300 },
+    normalizedPinchRatio: 0.32,
+    bobView: bob,
+  })
+  assert.equal(controller.getState(), 'grabbed')
+
+  // Brief dropout within grace (1100ms - 1040ms = 60ms <= 200ms) -> stays grabbed
+  out = controller.update({
+    nowMs: 1100,
+    handDetected: false,
+    confidence: 0,
+    cursorView: null,
+    normalizedPinchRatio: null,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'grabbed')
+  assert.equal(out.shouldReleaseBob, false)
+
+  // Prolonged loss (> 200ms) -> transitions to hand-lost and releases safely
+  out = controller.update({
+    nowMs: 1320,
+    handDetected: false,
+    confidence: 0,
+    cursorView: null,
+    normalizedPinchRatio: null,
+    bobView: bob,
+  })
+  assert.equal(out.state, 'hand-lost')
+  assert.equal(out.shouldReleaseBob, true)
+  assert.equal(out.releaseReason, 'hand-lost')
 })
