@@ -1,0 +1,35 @@
+const icons: Record<string, string> = {
+  mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5m-3 0h6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  bridge: '<path d="M2 19h20M5 19V9m14 10V9M5 13c4 .1 5-5 7-5s3 5.1 7 5M8 19v-7m8 7v-7"/><path d="M12 2v3m-3-1 1 1m5-1-1 1"/>',
+  home: '<path d="m3 11 9-7 9 7m-16-1v10h14V10m-9 10v-5h4v5"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+  flask: '<path d="M9 3h6m-5 0v7l-5.7 8.3A1.7 1.7 0 0 0 5.7 21h12.6a1.7 1.7 0 0 0 1.4-2.7L14 10V3M8 15h8m-5 3h.01"/>',
+  route: '<circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8 5h7a3 3 0 0 1 0 6H9a4 4 0 0 0 0 8h7"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18m-9-9c2 2 3.5 5 3.5 9S14 19 12 21c-2-2-3.5-5-3.5-9S10 5 12 3Z"/>',
+  offline: '<path d="M8 19h9a4 4 0 1 0-.9-7.9 5.5 5.5 0 0 0-9.6-2.5M3 3l18 18M4.7 11A4 4 0 0 0 6 19"/>',
+  zap: '<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8Z"/>',
+  leaf: '<path d="M20 4c.5 8-2 13-8 14-4.4.7-7-2-7-5 0-5 5-7 15-9ZM4 21c2.5-5 6-7 10-10"/>',
+  code: '<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/>',
+  shapes: '<path d="M4 4h7v7H4zM14 20l4-7 4 7z"/><circle cx="17.5" cy="7.5" r="3.5"/><path d="M4 15h6v5H4z"/>',
+  pin: '<path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
+  sparkle: '<path d="M12 3c.9 5.2 3.8 8.1 9 9-5.2.9-8.1 3.8-9 9-.9-5.2-3.8-8.1-9-9 5.2-.9 8.1-3.8 9-9ZM19 3v4m-2-2h4"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  light: '<path d="M9 18h6m-5 3h4m-5-6c0-2-3-3-3-6a6 6 0 1 1 12 0c0 3-3 4-3 6z"/>',
+  reset: '<path d="M4 11a8 8 0 1 1 1 6m-1-6V5m0 6h6"/>',
+  book: '<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/>',
+  cap: '<path d="m2 9 10-5 10 5-10 5-10-5Zm4 2v6c3 3 9 3 12 0v-6m4-2v7"/>',
+  bag: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12c5 3 13 3 18 0m-9 0v4"/>',
+  rupee: '<path d="M5 5h13M5 9h13M7 5c8 0 8 8 0 8H5l8 7"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  phone: '<path d="M6 3h3l2 5-2.5 2a15 15 0 0 0 5.5 5.5l2-2.5 5 2v3a2 2 0 0 1-2 2C10.5 20 4 13.5 4 5a2 2 0 0 1 2-2Z"/>',
+  hangup: '<path d="M3 14v-3a16.5 16.5 0 0 1 18 0v3l-5 1-1-3a13 13 0 0 0-6 0l-1 3z"/>',
+  smartphone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  speaker: '<path d="M3 9h4l5-4v14l-5-4H3zM15 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/>',
+  signal: '<path d="M4 19v-3m5 3v-6m5 6v-9m5 9V6"/>',
+  cloud: '<path d="M7 18a4 4 0 1 1 1-7.9 5.5 5.5 0 0 1 10.6 1.8A3 3 0 1 1 19 18Z"/>',
+}
+
+export function icon(name: string, size = 22) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] ?? ''}</svg>`
+}
