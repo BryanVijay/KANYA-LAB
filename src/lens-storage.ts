@@ -1,5 +1,5 @@
-export type ExperimentSourceMode = 'camera' | 'simulation'
-export type TimingMethod = 'manual' | 'auto-track'
+export type ExperimentSourceMode = 'ar-virtual' | 'camera' | 'simulation'
+export type TimingMethod = 'manual' | 'auto-track' | 'ar-sim'
 
 export interface ObservationRecord {
   id: string
@@ -32,8 +32,8 @@ function isValidRecord(item: unknown): item is ObservationRecord {
     typeof rec.observedPeriodSec === 'number' && Number.isFinite(rec.observedPeriodSec) && rec.observedPeriodSec > 0 &&
     typeof rec.theoreticalPeriodSec === 'number' && Number.isFinite(rec.theoreticalPeriodSec) && rec.theoreticalPeriodSec > 0 &&
     typeof rec.deviationPct === 'number' && Number.isFinite(rec.deviationPct) &&
-    (rec.sourceMode === 'camera' || rec.sourceMode === 'simulation') &&
-    (rec.timingMethod === 'manual' || rec.timingMethod === 'auto-track')
+    (rec.sourceMode === 'ar-virtual' || rec.sourceMode === 'camera' || rec.sourceMode === 'simulation') &&
+    (rec.timingMethod === 'manual' || rec.timingMethod === 'auto-track' || rec.timingMethod === 'ar-sim')
   )
 }
 

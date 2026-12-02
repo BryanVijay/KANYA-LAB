@@ -292,3 +292,42 @@ test('PendulumSimulator integrates accurate period matching T = 2π√(L/g)', ()
   assert.ok(snap.estimatedPeriodSec !== null)
   assert.ok(Math.abs(snap.estimatedPeriodSec! - expectedT) < 0.03)
 })
+
+test('PendulumSimulator supports custom pivot placement, touch displacement, and ar-virtual storage', () => {
+  const sim = new PendulumSimulator()
+  sim.setLengthMeters(0.8)
+  sim.setCustomPivot({ x: 140, y: 120 })
+  sim.setAngleDeg(28, true)
+
+  assert.equal(sim.isRunning(), false)
+  assert.ok(Math.abs(sim.getAngleDeg() - 28) < 1e-6)
+
+  const posBefore = sim.getPivotAndBob(390, 844)
+  assert.equal(posBefore.pivot.x, 140)
+  assert.equal(posBefore.pivot.y, 120)
+  assert.ok(posBefore.bob.x > posBefore.pivot.x)
+
+  sim.releaseFromCurrentAngle()
+  assert.equal(sim.isRunning(), true)
+  sim.step(0.05)
+  assert.ok(sim.getAngleDeg() < 28)
+
+  const storage = new MemoryStorage()
+  const saved = saveObservation(
+    {
+      lengthCm: 80,
+      gravity: 9.81,
+      oscillations: 4,
+      elapsedSec: 7.2,
+      observedPeriodSec: 1.8,
+      theoreticalPeriodSec: theoreticalPeriod(0.8),
+      deviationPct: 0.3,
+      sourceMode: 'ar-virtual',
+      timingMethod: 'ar-sim',
+    },
+    storage,
+  )
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].sourceMode, 'ar-virtual')
+  assert.equal(saved[0].timingMethod, 'ar-sim')
+})

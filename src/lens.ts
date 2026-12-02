@@ -27,6 +27,7 @@ import { PendulumSimulator } from './lens-simulator'
 import { requestRearCamera, stopMediaStream } from './lens-camera'
 import type { CameraStatus } from './lens-camera'
 
+type LabMode = 'ar-virtual' | 'physical' | 'virtual-bench'
 type ToolMode = 'pivot' | 'bob' | 'pick-color'
 type MeasurementTab = 'manual' | 'auto'
 type GuideTab = 'build' | 'investigate' | 'limits'
@@ -38,22 +39,27 @@ interface TrailSample {
 }
 
 interface AppState {
-  sourceMode: ExperimentSourceMode
+  labMode: LabMode
   cameraState: CameraStatus
   cameraMessage: string
   toolMode: ToolMode
   activeTab: MeasurementTab
   guideTab: GuideTab
   lengthCm: number
+  // Physical / Calibration markers
   pivot: Point2D | null
   bob: Point2D | null
-  draggingTarget: 'pivot' | 'bob' | null
-  // P0 Stopwatch & Manual Counter
+  draggingTarget: 'pivot' | 'bob' | 'ar-pivot' | 'ar-bob' | null
+  // AR Virtual Lab state
+  arReleaseAngleDeg: number
+  arElapsedSec: number
+  arIsGrabbed: boolean
+  // P0 Stopwatch & Manual Counter (Physical & Virtual Bench)
   stopwatchRunning: boolean
   stopwatchStartPerfMs: number
   stopwatchAccumulatedMs: number
   manualOscillations: number
-  // P1 Auto-Tracking
+  // P1 Auto-Tracking (Physical & Virtual Bench)
   autoTrackEnabled: boolean
   lastTracking: TrackingFrameResult
   trackedAngleDeg: number | null
@@ -81,8 +87,8 @@ root.innerHTML = `
       </div>
     </div>
     <div class="lens-top-actions">
-      <button type="button" class="hud-pill-btn" id="toggle-source-btn" title="Switch between live rear camera and virtual bench">
-        <span id="source-btn-label">Camera</span>
+      <button type="button" class="hud-pill-btn" id="cam-status-btn" title="Retry camera or switch mode">
+        <span id="source-btn-label">Live AR</span>
       </button>
       <button type="button" class="hud-pill-btn" id="open-guide-btn">
         <span>Guide</span><span class="hide-xs">&amp; Limits</span>
@@ -109,7 +115,7 @@ root.innerHTML = `
       <div class="telemetry-strip">
         <div class="telemetry-chip" id="hud-calibration-chip">
           <span>Step:</span>
-          <strong id="hud-step-label">Tap Pivot</strong>
+          <strong id="hud-step-label">Tap view to place · Drag bob</strong>
         </div>
         <div class="telemetry-chip">
           <span>L:</span>
@@ -141,12 +147,25 @@ root.innerHTML = `
   </main>
 
   <section class="lens-deck" aria-label="Pendulum measurement controls">
+    <!-- Three-mode switcher -->
+    <div class="mode-bar" role="tablist" aria-label="Experiment Mode">
+      <button type="button" class="mode-pill active" id="mode-ar-btn" data-lab-mode="ar-virtual">AR Virtual Lab</button>
+      <button type="button" class="mode-pill" id="mode-physical-btn" data-lab-mode="physical">Physical Track</button>
+      <button type="button" class="mode-pill" id="mode-bench-btn" data-lab-mode="virtual-bench">Virtual Bench</button>
+    </div>
+
     <div class="deck-row">
-      <div class="segmented" role="group" aria-label="Calibration tool">
+      <div class="segmented" id="physical-tools-group" role="group" aria-label="Calibration tool" hidden>
         <button type="button" class="seg-btn active" id="tool-pivot-btn" data-tool="pivot">1. Pivot</button>
         <button type="button" class="seg-btn" id="tool-bob-btn" data-tool="bob">2. Bob</button>
         <button type="button" class="seg-btn" id="tab-manual-btn" data-tab="manual">Manual</button>
         <button type="button" class="seg-btn" id="tab-auto-btn" data-tab="auto">Auto-Track</button>
+      </div>
+
+      <div class="angle-slider-wrap" id="ar-angle-group">
+        <span>Release θ</span>
+        <input type="range" id="ar-angle-slider" min="5" max="45" step="1" value="14" />
+        <strong id="ar-angle-slider-val">14°</strong>
       </div>
 
       <div class="length-control">
@@ -163,8 +182,35 @@ root.innerHTML = `
     </div>
 
     <div class="measurement-grid">
-      <!-- Left card: Manual Stopwatch OR P1 Auto-Tracker -->
-      <div class="deck-card" id="manual-panel">
+      <!-- Mode 1 Left Card: AR Virtual Lab Controls & Live Readouts -->
+      <div class="deck-card" id="ar-virtual-panel">
+        <div class="card-header">
+          <span>Virtual Apparatus (Live Camera AR)</span>
+          <span class="source-tag real" id="ar-source-tag">AR · Live Cam</span>
+        </div>
+        <div class="ar-stats-grid">
+          <div class="metric-box">
+            <small>Elapsed</small>
+            <strong id="ar-elapsed-val">0.00 s</strong>
+          </div>
+          <div class="metric-box">
+            <small>Oscillations</small>
+            <strong id="ar-swings-val">0</strong>
+          </div>
+          <div class="metric-box observed">
+            <small>Angle θ</small>
+            <strong id="ar-live-angle-val">+14.0°</strong>
+          </div>
+        </div>
+        <div class="ar-controls-row">
+          <button type="button" class="action-btn primary" id="ar-release-btn">Release θ</button>
+          <button type="button" class="action-btn secondary" id="ar-pause-btn">Pause</button>
+          <button type="button" class="action-btn secondary" id="ar-recenter-btn">Reset &amp; Center</button>
+        </div>
+      </div>
+
+      <!-- Mode 2/3 Left Card A: Manual Stopwatch & Counter -->
+      <div class="deck-card" id="manual-panel" hidden>
         <div class="card-header">
           <span>Stopwatch &amp; Swing Counter</span>
           <span class="source-tag real" id="manual-source-tag">Manual · Camera</span>
@@ -186,6 +232,7 @@ root.innerHTML = `
         </div>
       </div>
 
+      <!-- Mode 2/3 Left Card B: P1 Color Auto-Tracker -->
       <div class="deck-card" id="auto-panel" hidden>
         <div class="card-header">
           <span>Color Motion Tracker (P1)</span>
@@ -216,7 +263,7 @@ root.innerHTML = `
         </div>
       </div>
 
-      <!-- Right card: Scientific Comparison & Save -->
+      <!-- Shared Right Card: Scientific Comparison & Save -->
       <div class="deck-card">
         <div class="card-header">
           <span>T = 2π√(L/g) · g = 9.81 m/s²</span>
@@ -228,12 +275,12 @@ root.innerHTML = `
             <strong id="compare-theory-val">1.419 s</strong>
           </div>
           <div class="metric-box observed">
-            <small id="compare-observed-label">Observed T<sub>obs</sub></small>
+            <small id="compare-observed-label">Measured T<sub>obs</sub></small>
             <strong id="compare-observed-val">—</strong>
           </div>
         </div>
         <div class="deviation-bar">
-          <span id="deviation-summary">Time 5–10 swings for comparison</span>
+          <span id="deviation-summary">Pull &amp; release bob, or tap view to place</span>
           <span class="deviation-badge good" id="deviation-badge" hidden>0.0%</span>
         </div>
         <div class="deck-footer-actions">
@@ -254,7 +301,7 @@ root.innerHTML = `
     </div>
     <div class="dialog-body">
       <div class="guide-tabs" role="tablist">
-        <button type="button" class="guide-tab active" data-guide-tab="build">1. Build Pendulum</button>
+        <button type="button" class="guide-tab active" data-guide-tab="build">1. Build &amp; AR</button>
         <button type="button" class="guide-tab" data-guide-tab="investigate">2. Investigate</button>
         <button type="button" class="guide-tab" data-guide-tab="limits">3. Ideal Model Limits</button>
       </div>
@@ -303,11 +350,15 @@ const overlayCtx = overlayCanvas.getContext('2d')!
 const viewportEl = document.querySelector<HTMLElement>('#lens-viewport')!
 
 const exitLensBtn = document.querySelector<HTMLAnchorElement>('#exit-lens-btn')!
-const toggleSourceBtn = document.querySelector<HTMLButtonElement>('#toggle-source-btn')!
+const camStatusBtn = document.querySelector<HTMLButtonElement>('#cam-status-btn')!
 const sourceBtnLabel = document.querySelector<HTMLSpanElement>('#source-btn-label')!
 const openGuideBtn = document.querySelector<HTMLButtonElement>('#open-guide-btn')!
 const openLogbookBtn = document.querySelector<HTMLButtonElement>('#open-logbook-btn')!
 const logCountBadge = document.querySelector<HTMLSpanElement>('#log-count-badge')!
+
+const modeArBtn = document.querySelector<HTMLButtonElement>('#mode-ar-btn')!
+const modePhysicalBtn = document.querySelector<HTMLButtonElement>('#mode-physical-btn')!
+const modeBenchBtn = document.querySelector<HTMLButtonElement>('#mode-bench-btn')!
 
 const hudStepLabel = document.querySelector<HTMLElement>('#hud-step-label')!
 const hudLengthLabel = document.querySelector<HTMLElement>('#hud-length-label')!
@@ -323,13 +374,27 @@ const cameraBannerText = document.querySelector<HTMLElement>('#camera-banner-tex
 const retryCameraBtn = document.querySelector<HTMLButtonElement>('#retry-camera-btn')!
 const useSimBtn = document.querySelector<HTMLButtonElement>('#use-sim-btn')!
 
+const physicalToolsGroup = document.querySelector<HTMLElement>('#physical-tools-group')!
 const toolPivotBtn = document.querySelector<HTMLButtonElement>('#tool-pivot-btn')!
 const toolBobBtn = document.querySelector<HTMLButtonElement>('#tool-bob-btn')!
 const tabManualBtn = document.querySelector<HTMLButtonElement>('#tab-manual-btn')!
 const tabAutoBtn = document.querySelector<HTMLButtonElement>('#tab-auto-btn')!
 
+const arAngleGroup = document.querySelector<HTMLElement>('#ar-angle-group')!
+const arAngleSlider = document.querySelector<HTMLInputElement>('#ar-angle-slider')!
+const arAngleSliderVal = document.querySelector<HTMLElement>('#ar-angle-slider-val')!
+
 const lengthCmInput = document.querySelector<HTMLInputElement>('#length-cm-input')!
 const presetChips = Array.from(document.querySelectorAll<HTMLButtonElement>('.preset-chip'))
+
+const arVirtualPanel = document.querySelector<HTMLElement>('#ar-virtual-panel')!
+const arSourceTag = document.querySelector<HTMLElement>('#ar-source-tag')!
+const arElapsedVal = document.querySelector<HTMLElement>('#ar-elapsed-val')!
+const arSwingsVal = document.querySelector<HTMLElement>('#ar-swings-val')!
+const arLiveAngleVal = document.querySelector<HTMLElement>('#ar-live-angle-val')!
+const arReleaseBtn = document.querySelector<HTMLButtonElement>('#ar-release-btn')!
+const arPauseBtn = document.querySelector<HTMLButtonElement>('#ar-pause-btn')!
+const arRecenterBtn = document.querySelector<HTMLButtonElement>('#ar-recenter-btn')!
 
 const manualPanel = document.querySelector<HTMLElement>('#manual-panel')!
 const manualSourceTag = document.querySelector<HTMLElement>('#manual-source-tag')!
@@ -370,7 +435,8 @@ const discoveryDialogBody = document.querySelector<HTMLElement>('#discovery-dial
 const toastEl = document.querySelector<HTMLElement>('#lens-toast')!
 
 const tracker = new BobColorTracker()
-const cycleDetector = new OscillationCycleDetector()
+const physicalCycleDetector = new OscillationCycleDetector()
+const arCycleDetector = new OscillationCycleDetector()
 const simulator = new PendulumSimulator()
 
 let activeStream: MediaStream | null = null
@@ -380,7 +446,7 @@ let toastTimer: number | null = null
 let cameraWaitTimer: number | null = null
 
 const state: AppState = {
-  sourceMode: 'camera',
+  labMode: 'ar-virtual',
   cameraState: 'starting',
   cameraMessage: '',
   toolMode: 'pivot',
@@ -390,6 +456,9 @@ const state: AppState = {
   pivot: null,
   bob: null,
   draggingTarget: null,
+  arReleaseAngleDeg: 14,
+  arElapsedSec: 0,
+  arIsGrabbed: false,
   stopwatchRunning: false,
   stopwatchStartPerfMs: 0,
   stopwatchAccumulatedMs: 0,
@@ -400,6 +469,16 @@ const state: AppState = {
   trail: [],
   lastAnalysisPerfMs: 0,
   observations: loadObservations(),
+}
+
+function usesCameraBackground(mode: LabMode): boolean {
+  return mode === 'ar-virtual' || mode === 'physical'
+}
+
+function getStorageSourceMode(): ExperimentSourceMode {
+  if (state.labMode === 'ar-virtual') return 'ar-virtual'
+  if (state.labMode === 'physical') return 'camera'
+  return 'simulation'
 }
 
 function showToast(message: string): void {
@@ -419,15 +498,24 @@ function stopCameraStream(): void {
   }
 }
 
-function activateSimulationFallback(reasonState: AppState['cameraState'], message: string): void {
+function clearCameraWaitTimer(): void {
+  if (cameraWaitTimer !== null) {
+    window.clearTimeout(cameraWaitTimer)
+    cameraWaitTimer = null
+  }
+}
+
+function activateVirtualBench(reasonState: CameraStatus, message: string): void {
+  clearCameraWaitTimer()
   stopCameraStream()
-  state.sourceMode = 'simulation'
+  state.labMode = 'virtual-bench'
   state.cameraState = reasonState
   state.cameraMessage = message
+  state.trail = []
   videoEl.hidden = true
   simCanvas.hidden = false
+  simulator.setCustomPivot(null)
 
-  // Place helpful default pivot/bob matching simulator bench if user hasn't set custom markers yet
   const rect = viewportEl.getBoundingClientRect()
   if (rect.width > 0 && rect.height > 0 && (!state.pivot || !state.bob)) {
     const simPos = simulator.getPivotAndBob(rect.width, rect.height)
@@ -437,24 +525,24 @@ function activateSimulationFallback(reasonState: AppState['cameraState'], messag
   syncUI()
 }
 
-function clearCameraWaitTimer(): void {
-  if (cameraWaitTimer !== null) {
-    window.clearTimeout(cameraWaitTimer)
-    cameraWaitTimer = null
-  }
-}
-
-async function startCamera(): Promise<void> {
+async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promise<void> {
   clearCameraWaitTimer()
+  state.labMode = targetMode
   state.cameraState = 'starting'
-  state.sourceMode = 'camera'
+  state.cameraMessage = ''
   cameraBanner.hidden = true
   videoEl.hidden = false
   simCanvas.hidden = true
   syncUI()
 
+  if (activeStream) {
+    state.cameraState = 'active'
+    syncUI()
+    return
+  }
+
   cameraWaitTimer = window.setTimeout(() => {
-    if (state.cameraState === 'starting' && state.sourceMode === 'camera') {
+    if (state.cameraState === 'starting' && usesCameraBackground(state.labMode)) {
       cameraBannerText.textContent =
         'Waiting for camera permission. Allow access above, or switch to Virtual Bench now.'
       cameraBanner.classList.remove('error')
@@ -462,18 +550,16 @@ async function startCamera(): Promise<void> {
     }
   }, 2200)
 
-  stopCameraStream()
   const result = await requestRearCamera()
   clearCameraWaitTimer()
 
-  // User may have switched to Virtual Bench while permission prompt was open
-  if (state.sourceMode !== 'camera') {
+  if (!usesCameraBackground(state.labMode)) {
     if (result.stream) stopMediaStream(result.stream)
     return
   }
 
   if (!result.ok || !result.stream) {
-    activateSimulationFallback(result.status, result.message)
+    activateVirtualBench(result.status, result.message)
     return
   }
 
@@ -484,6 +570,38 @@ async function startCamera(): Promise<void> {
   state.cameraMessage = ''
   cameraBanner.hidden = true
   syncUI()
+}
+
+function switchLabMode(nextMode: LabMode): void {
+  if (nextMode === state.labMode) return
+  state.trail = []
+  state.draggingTarget = null
+  state.arIsGrabbed = false
+
+  if (nextMode === 'virtual-bench') {
+    activateVirtualBench('off', '')
+    return
+  }
+
+  if (nextMode === 'ar-virtual') {
+    state.autoTrackEnabled = false
+    resetArSession(false)
+    void startCameraForMode('ar-virtual')
+    return
+  }
+
+  // Physical Tracking mode
+  void startCameraForMode('physical')
+}
+
+function resetArSession(recenterPivot: boolean): void {
+  if (recenterPivot) {
+    simulator.setCustomPivot(null)
+  }
+  simulator.releaseFromAngle(state.arReleaseAngleDeg)
+  arCycleDetector.reset()
+  state.arElapsedSec = 0
+  state.trail = []
 }
 
 function getElapsedStopwatchSec(nowPerfMs: number = performance.now()): number {
@@ -499,8 +617,18 @@ function getCurrentMeasurement(): {
   elapsedSec: number
   observedSec: number | null
 } {
+  if (state.labMode === 'ar-virtual') {
+    const snap = arCycleDetector.getSnapshot()
+    return {
+      method: 'ar-sim',
+      oscillations: snap.count,
+      elapsedSec: state.arElapsedSec,
+      observedSec: snap.estimatedPeriodSec,
+    }
+  }
+
   if (state.activeTab === 'auto') {
-    const snap = cycleDetector.getSnapshot()
+    const snap = physicalCycleDetector.getSnapshot()
     const totalSec =
       snap.estimatedPeriodSec && snap.count > 0 ? snap.estimatedPeriodSec * snap.count : 0
     return {
@@ -531,16 +659,28 @@ function syncUI(): void {
 
   simulator.setLengthMeters(lengthMeters)
 
-  // Source button & banner
-  if (state.sourceMode === 'camera') {
-    sourceBtnLabel.textContent = state.cameraState === 'active' ? 'Live Cam' : 'Starting Cam'
-    toggleSourceBtn.classList.add('active')
-    toggleSourceBtn.classList.remove('sim-active')
-    cameraBanner.hidden = true
+  // Top 3-mode buttons
+  modeArBtn.classList.toggle('active', state.labMode === 'ar-virtual')
+  modePhysicalBtn.classList.toggle('active', state.labMode === 'physical')
+  modeBenchBtn.classList.toggle('active', state.labMode === 'virtual-bench')
+
+  // Top-right camera status button & fallback banner
+  if (usesCameraBackground(state.labMode)) {
+    sourceBtnLabel.textContent =
+      state.cameraState === 'active'
+        ? state.labMode === 'ar-virtual'
+          ? 'AR Cam On'
+          : 'Live Cam'
+        : 'Starting Cam'
+    camStatusBtn.classList.add('active')
+    camStatusBtn.classList.remove('sim-active')
+    if (state.cameraState === 'active') {
+      cameraBanner.hidden = true
+    }
   } else {
     sourceBtnLabel.textContent = 'Virtual Bench'
-    toggleSourceBtn.classList.remove('active')
-    toggleSourceBtn.classList.add('sim-active')
+    camStatusBtn.classList.remove('active')
+    camStatusBtn.classList.add('sim-active')
     if (state.cameraMessage) {
       cameraBannerText.textContent = state.cameraMessage
       cameraBanner.classList.toggle('error', state.cameraState === 'denied')
@@ -550,8 +690,20 @@ function syncUI(): void {
     }
   }
 
-  // Calibration step label
-  if (state.toolMode === 'pick-color') {
+  // Toggle mode-specific control groups
+  const isArMode = state.labMode === 'ar-virtual'
+  physicalToolsGroup.hidden = isArMode
+  arAngleGroup.hidden = !isArMode
+  arVirtualPanel.hidden = !isArMode
+  manualPanel.hidden = isArMode || state.activeTab !== 'manual'
+  autoPanel.hidden = isArMode || state.activeTab !== 'auto'
+
+  // HUD step label
+  if (isArMode) {
+    hudStepLabel.textContent = state.arIsGrabbed
+      ? 'Release bob to swing!'
+      : 'Tap view to place · Drag bob to pull'
+  } else if (state.toolMode === 'pick-color') {
     hudStepLabel.textContent = 'Tap Bob to Sample Color'
   } else if (!state.pivot) {
     hudStepLabel.textContent = 'Tap Pivot on screen'
@@ -566,34 +718,41 @@ function syncUI(): void {
   freqTag.textContent = `f = ${freqHz.toFixed(2)} Hz`
   compareTheoryVal.textContent = formatSec(theorySec)
 
-  // Tool / tab buttons
+  // Length presets
+  for (const chip of presetChips) {
+    const val = Number(chip.dataset.cm)
+    chip.classList.toggle('active', Math.abs(val - state.lengthCm) < 0.05)
+  }
+
+  // AR Virtual Lab UI
+  arAngleSlider.value = String(Math.round(Math.abs(state.arReleaseAngleDeg)))
+  arAngleSliderVal.textContent = `${Math.round(Math.abs(state.arReleaseAngleDeg))}°`
+  arSourceTag.textContent = state.cameraState === 'active' ? 'AR · Live Cam' : 'AR · Preparing Cam'
+  arPauseBtn.textContent = simulator.isRunning() ? 'Pause' : 'Resume'
+
+  const arSnap = arCycleDetector.getSnapshot()
+  arElapsedVal.textContent = `${state.arElapsedSec.toFixed(2)} s`
+  arSwingsVal.textContent = String(arSnap.count)
+  const simAngle = simulator.getAngleDeg()
+  arLiveAngleVal.textContent = `${simAngle >= 0 ? '+' : ''}${simAngle.toFixed(1)}°`
+
+  // Physical / Virtual Bench UI
   toolPivotBtn.classList.toggle('active', state.toolMode === 'pivot')
   toolBobBtn.classList.toggle('active', state.toolMode === 'bob')
   tabManualBtn.classList.toggle('active', state.activeTab === 'manual')
   tabAutoBtn.classList.toggle('active', state.activeTab === 'auto')
   tabAutoBtn.classList.toggle('track-active', state.autoTrackEnabled && state.activeTab === 'auto')
 
-  manualPanel.hidden = state.activeTab !== 'manual'
-  autoPanel.hidden = state.activeTab !== 'auto'
-
-  const sourceText = state.sourceMode === 'camera' ? 'Camera' : 'Virtual Sim'
+  const sourceText = state.labMode === 'physical' ? 'Camera' : 'Virtual Sim'
   manualSourceTag.textContent = `Manual · ${sourceText}`
   autoSourceTag.textContent = `Auto-Track · ${sourceText}`
-
-  // Length presets active highlight
-  for (const chip of presetChips) {
-    const val = Number(chip.dataset.cm)
-    chip.classList.toggle('active', Math.abs(val - state.lengthCm) < 0.05)
-  }
-
-  // Stopwatch & counter
   timerToggleBtn.textContent = state.stopwatchRunning ? 'Pause' : 'Start'
   timerToggleBtn.classList.toggle('running', state.stopwatchRunning)
   swingCountValue.textContent = String(state.manualOscillations)
 
   // Auto-track HUD
   const target = tracker.getTarget()
-  hudTrackChip.hidden = state.activeTab !== 'auto' && !state.autoTrackEnabled
+  hudTrackChip.hidden = isArMode || (state.activeTab !== 'auto' && !state.autoTrackEnabled)
   if (target) {
     hudColorSwatch.style.background = `rgb(${target.rgb[0]}, ${target.rgb[1]}, ${target.rgb[2]})`
   } else {
@@ -619,17 +778,19 @@ function syncUI(): void {
     autoConfidenceVal.textContent = `${conf}%`
   }
 
-  const snap = cycleDetector.getSnapshot()
-  autoCyclesVal.textContent = String(snap.count)
-  autoPeriodVal.textContent = snap.estimatedPeriodSec ? formatSec(snap.estimatedPeriodSec) : '—'
+  const physSnap = physicalCycleDetector.getSnapshot()
+  autoCyclesVal.textContent = String(physSnap.count)
+  autoPeriodVal.textContent = physSnap.estimatedPeriodSec ? formatSec(physSnap.estimatedPeriodSec) : '—'
 
-  // Angle HUD
-  const displayAngle =
-    state.activeTab === 'auto' && state.trackedAngleDeg !== null
+  // Live Angle HUD chip
+  const displayAngle = isArMode
+    ? simAngle
+    : state.activeTab === 'auto' && state.trackedAngleDeg !== null
       ? state.trackedAngleDeg
       : state.pivot && state.bob
         ? angleFromVerticalDeg(state.pivot, state.bob)
         : null
+
   if (displayAngle !== null) {
     hudAngleChip.hidden = false
     const sign = displayAngle >= 0 ? '+' : ''
@@ -638,10 +799,14 @@ function syncUI(): void {
     hudAngleChip.hidden = true
   }
 
-  // Observed vs Theoretical comparison
+  // Observed vs Theoretical Comparison
   const measurement = getCurrentMeasurement()
   compareObservedLabel.textContent =
-    measurement.method === 'auto-track' ? 'Tracked T_obs' : 'Observed T_obs'
+    measurement.method === 'ar-sim'
+      ? 'Virtual T_obs'
+      : measurement.method === 'auto-track'
+        ? 'Tracked T_obs'
+        : 'Observed T_obs'
 
   if (measurement.observedSec !== null) {
     compareObservedVal.textContent = formatSec(measurement.observedSec)
@@ -659,12 +824,15 @@ function syncUI(): void {
   } else {
     compareObservedVal.textContent = '—'
     deviationBadge.hidden = true
-    deviationSummary.textContent =
-      state.activeTab === 'auto'
-        ? target
-          ? 'Swing bob across vertical axis (need ≥ 1 full cycle)'
-          : 'Pick Bob Color or tap Sample @ Bob to start tracking'
-        : 'Start stopwatch & tap +1 Oscillation (aim for 10 swings)'
+    if (isArMode) {
+      deviationSummary.textContent = 'Measuring first AR oscillation cycle...'
+    } else if (state.activeTab === 'auto') {
+      deviationSummary.textContent = target
+        ? 'Swing bob across vertical axis (need ≥ 1 full cycle)'
+        : 'Pick Bob Color or tap Sample @ Bob to start tracking'
+    } else {
+      deviationSummary.textContent = 'Start stopwatch & tap +1 Oscillation (aim for 10 swings)'
+    }
     saveObsBtn.disabled = true
     completeDiscoveryBtn.disabled = true
   }
@@ -684,7 +852,7 @@ function resizeCanvasesIfNeeded(): { width: number; height: number } {
     overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
 
-  if (state.sourceMode === 'simulation') {
+  if (state.labMode === 'virtual-bench') {
     if (simCanvas.width !== width || simCanvas.height !== height) {
       simCanvas.width = width
       simCanvas.height = height
@@ -731,82 +899,130 @@ function drawMarker(
   ctx.restore()
 }
 
+function drawProtractorAndPlumb(
+  ctx: CanvasRenderingContext2D,
+  pivot: Point2D,
+  radius: number,
+  height: number,
+): void {
+  const eq = equilibriumPoint(pivot, radius)
+
+  // Vertical reference axis (θ = 0°)
+  ctx.save()
+  ctx.strokeStyle = 'rgba(229, 190, 103, 0.72)'
+  ctx.lineWidth = 1.6
+  ctx.setLineDash([6, 6])
+  ctx.beginPath()
+  ctx.moveTo(pivot.x, pivot.y)
+  ctx.lineTo(pivot.x, Math.min(height - 12, pivot.y + radius + 36))
+  ctx.stroke()
+  ctx.restore()
+
+  // Protractor small-angle zone (±15°) & predicted swing arc (±38°)
+  const centerAngle = Math.PI / 2
+  const maxSwingRad = (38 * Math.PI) / 180
+  const smallAngleRad = (15 * Math.PI) / 180
+
+  ctx.save()
+  ctx.strokeStyle = 'rgba(182, 212, 190, 0.48)'
+  ctx.lineWidth = 2
+  ctx.setLineDash([5, 5])
+  ctx.beginPath()
+  ctx.arc(pivot.x, pivot.y, radius, centerAngle - maxSwingRad, centerAngle + maxSwingRad)
+  ctx.stroke()
+
+  ctx.setLineDash([])
+  ctx.strokeStyle = 'rgba(87, 197, 138, 0.85)'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(pivot.x, pivot.y, radius, centerAngle - smallAngleRad, centerAngle + smallAngleRad)
+  ctx.stroke()
+
+  ctx.font = '600 10.5px ui-monospace, monospace'
+  ctx.fillStyle = 'rgba(246, 245, 238, 0.85)'
+  ctx.textAlign = 'center'
+  for (const deg of [-30, -15, 0, 15, 30]) {
+    const rad = centerAngle - (deg * Math.PI) / 180
+    const innerR = radius - 6
+    const outerR = radius + 6
+    ctx.strokeStyle = Math.abs(deg) <= 15 ? 'rgba(87, 197, 138, 0.9)' : 'rgba(229, 190, 103, 0.7)'
+    ctx.lineWidth = deg === 0 ? 2.2 : 1.4
+    ctx.beginPath()
+    ctx.moveTo(pivot.x + innerR * Math.cos(rad), pivot.y + innerR * Math.sin(rad))
+    ctx.lineTo(pivot.x + outerR * Math.cos(rad), pivot.y + outerR * Math.sin(rad))
+    ctx.stroke()
+
+    const labelR = radius + 19
+    ctx.fillText(
+      `${deg > 0 ? '+' : ''}${deg}°`,
+      pivot.x + labelR * Math.cos(rad),
+      pivot.y + labelR * Math.sin(rad) + 3,
+    )
+  }
+  ctx.restore()
+
+  // Equilibrium rest dot
+  ctx.save()
+  ctx.fillStyle = 'rgba(229, 190, 103, 0.85)'
+  ctx.beginPath()
+  ctx.arc(eq.x, eq.y, 4, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+function drawMotionTrail(ctx: CanvasRenderingContext2D, nowPerfMs: number): void {
+  if (state.trail.length <= 1) return
+  ctx.save()
+  ctx.lineCap = 'round'
+  for (let i = 1; i < state.trail.length; i += 1) {
+    const a = state.trail[i - 1]
+    const b = state.trail[i]
+    const age = (nowPerfMs - b.timeMs) / 1600
+    const alpha = Math.max(0, Math.min(0.9, 1 - age))
+    ctx.strokeStyle = `rgba(87, 197, 138, ${alpha.toFixed(2)})`
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
 function renderOverlay(width: number, height: number, nowPerfMs: number): void {
   overlayCtx.clearRect(0, 0, width, height)
+
+  if (state.labMode === 'ar-virtual') {
+    const { pivot, bob, radiusPx } = simulator.getPivotAndBob(width, height)
+    drawProtractorAndPlumb(overlayCtx, pivot, radiusPx, height)
+    drawMotionTrail(overlayCtx, nowPerfMs)
+
+    simulator.renderApparatus(overlayCtx, width, height, {
+      showBackdrop: false,
+      isGrabbed: state.arIsGrabbed,
+    })
+
+    // Subtle drag handle callout on virtual bob when grabbed or paused
+    const angleDeg = simulator.getAngleDeg()
+    if (state.arIsGrabbed || !simulator.isRunning()) {
+      drawMarker(
+        overlayCtx,
+        bob,
+        'Virtual Bob',
+        '#e5be67',
+        `${angleDeg >= 0 ? '+' : ''}${angleDeg.toFixed(1)}°`,
+      )
+    }
+    return
+  }
 
   const pivot = state.pivot
   const bob = state.bob
   if (!pivot) return
 
   const radius = bob ? Math.max(24, distancePx(pivot, bob)) : Math.min(width, height) * 0.34
-  const eq = equilibriumPoint(pivot, radius)
+  drawProtractorAndPlumb(overlayCtx, pivot, radius, height)
 
-  // 1. Vertical reference axis (θ = 0°)
-  overlayCtx.save()
-  overlayCtx.strokeStyle = 'rgba(229, 190, 103, 0.72)'
-  overlayCtx.lineWidth = 1.6
-  overlayCtx.setLineDash([6, 6])
-  overlayCtx.beginPath()
-  overlayCtx.moveTo(pivot.x, pivot.y)
-  overlayCtx.lineTo(pivot.x, Math.min(height - 12, pivot.y + radius + 36))
-  overlayCtx.stroke()
-  overlayCtx.restore()
-
-  // 2. Protractor small-angle zone (±15°) & predicted swing arc (±38°)
-  const centerAngle = Math.PI / 2 // straight down in canvas coords
-  const maxSwingRad = (38 * Math.PI) / 180
-  const smallAngleRad = (15 * Math.PI) / 180
-
-  overlayCtx.save()
-  // Predicted full swing arc
-  overlayCtx.strokeStyle = 'rgba(182, 212, 190, 0.48)'
-  overlayCtx.lineWidth = 2
-  overlayCtx.setLineDash([5, 5])
-  overlayCtx.beginPath()
-  overlayCtx.arc(pivot.x, pivot.y, radius, centerAngle - maxSwingRad, centerAngle + maxSwingRad)
-  overlayCtx.stroke()
-
-  // Ideal small-angle zone (≤ 15°) highlighted in emerald
-  overlayCtx.setLineDash([])
-  overlayCtx.strokeStyle = 'rgba(87, 197, 138, 0.85)'
-  overlayCtx.lineWidth = 3
-  overlayCtx.beginPath()
-  overlayCtx.arc(pivot.x, pivot.y, radius, centerAngle - smallAngleRad, centerAngle + smallAngleRad)
-  overlayCtx.stroke()
-
-  // Protractor ticks at -30°, -15°, 0°, +15°, +30°
-  overlayCtx.font = '600 10.5px ui-monospace, monospace'
-  overlayCtx.fillStyle = 'rgba(246, 245, 238, 0.82)'
-  overlayCtx.textAlign = 'center'
-  for (const deg of [-30, -15, 0, 15, 30]) {
-    const rad = centerAngle - (deg * Math.PI) / 180
-    const innerR = radius - 6
-    const outerR = radius + 6
-    overlayCtx.strokeStyle = Math.abs(deg) <= 15 ? 'rgba(87, 197, 138, 0.9)' : 'rgba(229, 190, 103, 0.7)'
-    overlayCtx.lineWidth = deg === 0 ? 2.2 : 1.4
-    overlayCtx.beginPath()
-    overlayCtx.moveTo(pivot.x + innerR * Math.cos(rad), pivot.y + innerR * Math.sin(rad))
-    overlayCtx.lineTo(pivot.x + outerR * Math.cos(rad), pivot.y + outerR * Math.sin(rad))
-    overlayCtx.stroke()
-
-    const labelR = radius + 19
-    overlayCtx.fillText(
-      `${deg > 0 ? '+' : ''}${deg}°`,
-      pivot.x + labelR * Math.cos(rad),
-      pivot.y + labelR * Math.sin(rad) + 3,
-    )
-  }
-  overlayCtx.restore()
-
-  // Equilibrium rest dot
-  overlayCtx.save()
-  overlayCtx.fillStyle = 'rgba(229, 190, 103, 0.85)'
-  overlayCtx.beginPath()
-  overlayCtx.arc(eq.x, eq.y, 4, 0, Math.PI * 2)
-  overlayCtx.fill()
-  overlayCtx.restore()
-
-  // 3. Calibrated reference string & marker
   if (bob) {
     overlayCtx.save()
     overlayCtx.strokeStyle = 'rgba(246, 245, 238, 0.55)'
@@ -818,23 +1034,7 @@ function renderOverlay(width: number, height: number, nowPerfMs: number): void {
     overlayCtx.restore()
   }
 
-  // 4. P1 Trajectory trail + dynamic tracked string + reticle
-  if (state.trail.length > 1) {
-    overlayCtx.save()
-    for (let i = 1; i < state.trail.length; i += 1) {
-      const a = state.trail[i - 1]
-      const b = state.trail[i]
-      const age = (nowPerfMs - b.timeMs) / 1600
-      const alpha = Math.max(0, Math.min(0.9, 1 - age))
-      overlayCtx.strokeStyle = `rgba(87, 197, 138, ${alpha.toFixed(2)})`
-      overlayCtx.lineWidth = 2.8
-      overlayCtx.beginPath()
-      overlayCtx.moveTo(a.x, a.y)
-      overlayCtx.lineTo(b.x, b.y)
-      overlayCtx.stroke()
-    }
-    overlayCtx.restore()
-  }
+  drawMotionTrail(overlayCtx, nowPerfMs)
 
   if (state.autoTrackEnabled && state.lastTracking.found && state.lastTracking.positionView) {
     const tracked = state.lastTracking.positionView
@@ -847,7 +1047,6 @@ function renderOverlay(width: number, height: number, nowPerfMs: number): void {
     overlayCtx.lineTo(tracked.x, tracked.y)
     overlayCtx.stroke()
 
-    // Pulsing lock reticle
     overlayCtx.strokeStyle = state.lastTracking.status === 'locked' ? '#57c58a' : '#e5be67'
     overlayCtx.lineWidth = 2.4
     overlayCtx.beginPath()
@@ -878,40 +1077,52 @@ function renderOverlay(width: number, height: number, nowPerfMs: number): void {
 }
 
 function tickFrame(nowPerfMs: number): void {
-  const dtSec = (nowPerfMs - lastFramePerfMs) / 1000
+  const dtSec = Math.min(0.05, Math.max(0.001, (nowPerfMs - lastFramePerfMs) / 1000))
   lastFramePerfMs = nowPerfMs
 
   const { width, height } = resizeCanvasesIfNeeded()
 
-  if (state.sourceMode === 'simulation') {
-    simulator.step(dtSec)
-    simulator.render(simCtx, width, height)
-  }
-
-  if (state.stopwatchRunning) {
-    timerReadout.textContent = `${getElapsedStopwatchSec(nowPerfMs).toFixed(2).padStart(5, '0')} s`
-  }
-
-  // P1 Auto-Tracking at ~30 Hz
-  if (state.autoTrackEnabled && tracker.getTarget() && nowPerfMs - state.lastAnalysisPerfMs >= 30) {
-    state.lastAnalysisPerfMs = nowPerfMs
-    const sourceEl = state.sourceMode === 'camera' ? videoEl : simCanvas
-    const radiusView = state.pivot && state.bob ? distancePx(state.pivot, state.bob) : null
-    const res = tracker.trackFrame(sourceEl, width, height, state.pivot, radiusView)
-    state.lastTracking = res
-
-    if (res.found && res.positionView && state.pivot) {
-      const angle = angleFromVerticalDeg(state.pivot, res.positionView)
-      state.trackedAngleDeg = angle
-      cycleDetector.push(nowPerfMs, angle)
-      state.trail.push({ x: res.positionView.x, y: res.positionView.y, timeMs: nowPerfMs })
-    } else {
-      state.trackedAngleDeg = null
+  if (state.labMode === 'ar-virtual') {
+    if (simulator.isRunning() && !state.arIsGrabbed) {
+      simulator.step(dtSec)
+      state.arElapsedSec += dtSec
+      const angle = simulator.getAngleDeg()
+      arCycleDetector.push(nowPerfMs, angle)
+      const { bob } = simulator.getPivotAndBob(width, height)
+      state.trail.push({ x: bob.x, y: bob.y, timeMs: nowPerfMs })
     }
-
-    // Prune stale trail points > 1.6s old
     state.trail = state.trail.filter(pt => nowPerfMs - pt.timeMs <= 1600)
     syncUI()
+  } else {
+    if (state.labMode === 'virtual-bench') {
+      simulator.step(dtSec)
+      simulator.render(simCtx, width, height)
+    }
+
+    if (state.stopwatchRunning) {
+      timerReadout.textContent = `${getElapsedStopwatchSec(nowPerfMs).toFixed(2).padStart(5, '0')} s`
+    }
+
+    // P1 Auto-Tracking at ~30 Hz
+    if (state.autoTrackEnabled && tracker.getTarget() && nowPerfMs - state.lastAnalysisPerfMs >= 30) {
+      state.lastAnalysisPerfMs = nowPerfMs
+      const sourceEl = state.labMode === 'physical' ? videoEl : simCanvas
+      const radiusView = state.pivot && state.bob ? distancePx(state.pivot, state.bob) : null
+      const res = tracker.trackFrame(sourceEl, width, height, state.pivot, radiusView)
+      state.lastTracking = res
+
+      if (res.found && res.positionView && state.pivot) {
+        const angle = angleFromVerticalDeg(state.pivot, res.positionView)
+        state.trackedAngleDeg = angle
+        physicalCycleDetector.push(nowPerfMs, angle)
+        state.trail.push({ x: res.positionView.x, y: res.positionView.y, timeMs: nowPerfMs })
+      } else {
+        state.trackedAngleDeg = null
+      }
+
+      state.trail = state.trail.filter(pt => nowPerfMs - pt.timeMs <= 1600)
+      syncUI()
+    }
   }
 
   renderOverlay(width, height, nowPerfMs)
@@ -928,13 +1139,13 @@ function getViewportPoint(ev: PointerEvent): Point2D {
 
 function sampleColorFromPoint(pt: Point2D): boolean {
   const rect = viewportEl.getBoundingClientRect()
-  const sourceEl = state.sourceMode === 'camera' ? videoEl : simCanvas
+  const sourceEl = state.labMode === 'physical' ? videoEl : simCanvas
   const target = tracker.sampleColorAtViewPoint(sourceEl, pt, rect.width, rect.height)
   if (!target) {
     showToast('Unable to sample color yet — wait for frame to load.')
     return false
   }
-  cycleDetector.reset()
+  physicalCycleDetector.reset()
   state.trail = []
   state.autoTrackEnabled = true
   state.activeTab = 'auto'
@@ -946,13 +1157,40 @@ function sampleColorFromPoint(pt: Point2D): boolean {
 
 overlayCanvas.addEventListener('pointerdown', ev => {
   const pt = getViewportPoint(ev)
+  const rect = viewportEl.getBoundingClientRect()
+
+  if (state.labMode === 'ar-virtual') {
+    const { pivot, bob } = simulator.getPivotAndBob(rect.width, rect.height)
+
+    // Grab bob to displace and release
+    if (distancePx(pt, bob) <= 42) {
+      state.draggingTarget = 'ar-bob'
+      state.arIsGrabbed = true
+      simulator.setRunning(false)
+      state.trail = []
+      const pulledAngle = Math.max(-60, Math.min(60, angleFromVerticalDeg(pivot, pt)))
+      simulator.setAngleDeg(pulledAngle, true)
+      state.arReleaseAngleDeg = Math.round(Math.abs(pulledAngle))
+      overlayCanvas.setPointerCapture(ev.pointerId)
+      syncUI()
+      return
+    }
+
+    // Grab pivot or tap anywhere in camera view to reposition virtual pendulum
+    simulator.setCustomPivot(pt)
+    state.draggingTarget = 'ar-pivot'
+    state.trail = []
+    overlayCanvas.setPointerCapture(ev.pointerId)
+    showToast('Positioned virtual apparatus')
+    syncUI()
+    return
+  }
 
   if (state.toolMode === 'pick-color') {
     sampleColorFromPoint(pt)
     return
   }
 
-  // Allow dragging existing Pivot or Bob handle if tapped nearby
   if (state.pivot && distancePx(pt, state.pivot) <= 26) {
     state.draggingTarget = 'pivot'
     overlayCanvas.setPointerCapture(ev.pointerId)
@@ -981,6 +1219,23 @@ overlayCanvas.addEventListener('pointerdown', ev => {
 overlayCanvas.addEventListener('pointermove', ev => {
   if (!state.draggingTarget) return
   const pt = getViewportPoint(ev)
+  const rect = viewportEl.getBoundingClientRect()
+
+  if (state.draggingTarget === 'ar-bob') {
+    const { pivot } = simulator.getPivotAndBob(rect.width, rect.height)
+    const pulledAngle = Math.max(-60, Math.min(60, angleFromVerticalDeg(pivot, pt)))
+    simulator.setAngleDeg(pulledAngle, true)
+    state.arReleaseAngleDeg = Math.max(2, Math.round(Math.abs(pulledAngle)))
+    syncUI()
+    return
+  }
+
+  if (state.draggingTarget === 'ar-pivot') {
+    simulator.setCustomPivot(pt)
+    syncUI()
+    return
+  }
+
   if (state.draggingTarget === 'pivot') {
     state.pivot = pt
   } else if (state.draggingTarget === 'bob') {
@@ -990,18 +1245,63 @@ overlayCanvas.addEventListener('pointermove', ev => {
 })
 
 function endPointerDrag(ev: PointerEvent): void {
-  if (state.draggingTarget) {
-    state.draggingTarget = null
-    if (overlayCanvas.hasPointerCapture(ev.pointerId)) {
-      overlayCanvas.releasePointerCapture(ev.pointerId)
-    }
+  if (!state.draggingTarget) return
+
+  if (state.draggingTarget === 'ar-bob') {
+    state.arIsGrabbed = false
+    arCycleDetector.reset()
+    state.arElapsedSec = 0
+    state.trail = []
+    simulator.releaseFromCurrentAngle()
+    syncUI()
+  }
+
+  state.draggingTarget = null
+  if (overlayCanvas.hasPointerCapture(ev.pointerId)) {
+    overlayCanvas.releasePointerCapture(ev.pointerId)
   }
 }
 
 overlayCanvas.addEventListener('pointerup', endPointerDrag)
 overlayCanvas.addEventListener('pointercancel', endPointerDrag)
 
-// Tool & Mode switching
+// 3-Mode switcher
+for (const btn of [modeArBtn, modePhysicalBtn, modeBenchBtn]) {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.labMode as LabMode
+    if (mode) switchLabMode(mode)
+  })
+}
+
+// AR Virtual Lab controls
+arAngleSlider.addEventListener('input', () => {
+  const angle = Number(arAngleSlider.value)
+  state.arReleaseAngleDeg = angle
+  simulator.setAngleDeg(angle, true)
+  arCycleDetector.reset()
+  state.arElapsedSec = 0
+  state.trail = []
+  syncUI()
+})
+
+arReleaseBtn.addEventListener('click', () => {
+  resetArSession(false)
+  syncUI()
+})
+
+arPauseBtn.addEventListener('click', () => {
+  simulator.setRunning(!simulator.isRunning())
+  syncUI()
+})
+
+arRecenterBtn.addEventListener('click', () => {
+  state.arReleaseAngleDeg = 14
+  resetArSession(true)
+  showToast('Reset & centered virtual apparatus')
+  syncUI()
+})
+
+// Physical / Virtual Bench Tool & Tab switching
 toolPivotBtn.addEventListener('click', () => {
   state.toolMode = 'pivot'
   syncUI()
@@ -1022,8 +1322,7 @@ tabManualBtn.addEventListener('click', () => {
 tabAutoBtn.addEventListener('click', () => {
   state.activeTab = 'auto'
   state.autoTrackEnabled = Boolean(tracker.getTarget())
-  if (!tracker.getTarget() && state.sourceMode === 'simulation') {
-    // Auto-sample simulated bob center if user switches to Auto-Track in Virtual Bench
+  if (!tracker.getTarget() && state.labMode === 'virtual-bench') {
     const rect = viewportEl.getBoundingClientRect()
     const simPos = simulator.getPivotAndBob(rect.width, rect.height)
     state.pivot = state.pivot ?? simPos.pivot
@@ -1039,6 +1338,12 @@ function updateLengthCm(raw: number): void {
   if (!Number.isFinite(raw)) return
   state.lengthCm = Math.max(5, Math.min(500, raw))
   lengthCmInput.value = String(state.lengthCm)
+  simulator.setLengthMeters(cmToMeters(state.lengthCm))
+  if (state.labMode === 'ar-virtual') {
+    arCycleDetector.reset()
+    state.arElapsedSec = 0
+    state.trail = []
+  }
   syncUI()
 }
 
@@ -1046,6 +1351,12 @@ lengthCmInput.addEventListener('input', () => {
   const val = Number(lengthCmInput.value)
   if (Number.isFinite(val) && val >= 5 && val <= 500) {
     state.lengthCm = val
+    simulator.setLengthMeters(cmToMeters(val))
+    if (state.labMode === 'ar-virtual') {
+      arCycleDetector.reset()
+      state.arElapsedSec = 0
+      state.trail = []
+    }
     syncUI()
   }
 })
@@ -1081,7 +1392,6 @@ timerResetBtn.addEventListener('click', () => {
 
 swingPlusBtn.addEventListener('click', () => {
   if (!state.stopwatchRunning && state.stopwatchAccumulatedMs === 0) {
-    // Convenience: auto-start stopwatch on first oscillation tap if not started yet
     state.stopwatchStartPerfMs = performance.now()
     state.stopwatchRunning = true
   }
@@ -1102,7 +1412,7 @@ pickColorBtn.addEventListener('click', () => {
 })
 
 sampleBobBtn.addEventListener('click', () => {
-  if (state.sourceMode === 'simulation') {
+  if (state.labMode === 'virtual-bench') {
     const rect = viewportEl.getBoundingClientRect()
     const simPos = simulator.getPivotAndBob(rect.width, rect.height)
     state.pivot = state.pivot ?? simPos.pivot
@@ -1118,7 +1428,7 @@ sampleBobBtn.addEventListener('click', () => {
 })
 
 resetAutoBtn.addEventListener('click', () => {
-  cycleDetector.reset()
+  physicalCycleDetector.reset()
   state.trail = []
   syncUI()
 })
@@ -1127,24 +1437,23 @@ hueToleranceSlider.addEventListener('input', () => {
   tracker.setHueTolerance(Number(hueToleranceSlider.value))
 })
 
-// Source switching & camera recovery
-toggleSourceBtn.addEventListener('click', () => {
-  clearCameraWaitTimer()
-  if (state.sourceMode === 'camera') {
-    activateSimulationFallback('off', 'Virtual Bench active (no camera stream). Tap Live Cam anytime.')
+// Camera retry / Virtual Bench fallback buttons
+camStatusBtn.addEventListener('click', () => {
+  if (usesCameraBackground(state.labMode)) {
+    switchLabMode('virtual-bench')
   } else {
-    void startCamera()
+    switchLabMode('ar-virtual')
   }
 })
 
 retryCameraBtn.addEventListener('click', () => {
-  void startCamera()
+  switchLabMode('ar-virtual')
 })
 
 useSimBtn.addEventListener('click', () => {
   clearCameraWaitTimer()
-  if (state.sourceMode === 'camera') {
-    activateSimulationFallback('off', '')
+  if (usesCameraBackground(state.labMode)) {
+    activateVirtualBench('off', '')
     return
   }
   state.cameraMessage = ''
@@ -1168,7 +1477,7 @@ function persistCurrentObservation(): ObservationRecord | null {
     observedPeriodSec: measurement.observedSec,
     theoreticalPeriodSec: theorySec,
     deviationPct: dev.signedPct,
-    sourceMode: state.sourceMode,
+    sourceMode: getStorageSourceMode(),
     timingMethod: measurement.method,
   })
   syncUI()
@@ -1189,7 +1498,6 @@ completeDiscoveryBtn.addEventListener('click', () => {
   const dev = percentageDeviation(measurement.observedSec, theorySec)
   if (!dev) return
 
-  // Auto-save if not yet saved for this exact count/time
   const latest = state.observations[0]
   const alreadySaved =
     latest &&
@@ -1207,7 +1515,20 @@ completeDiscoveryBtn.addEventListener('click', () => {
         ? 'Field Investigator'
         : 'First-Principle Explorer'
 
-  const smallAngle15 = smallAngleCorrectedPeriod(cmToMeters(state.lengthCm), 20, GRAVITY_STANDARD)
+  const methodLabel =
+    measurement.method === 'ar-sim'
+      ? 'AR Virtual Apparatus'
+      : measurement.method === 'auto-track'
+        ? 'Color Auto-Track'
+        : 'Manual Stopwatch'
+  const modeLabel =
+    state.labMode === 'ar-virtual'
+      ? 'AR Virtual Lab'
+      : state.labMode === 'physical'
+        ? 'Live Camera'
+        : 'Virtual Bench'
+
+  const smallAngle20 = smallAngleCorrectedPeriod(cmToMeters(state.lengthCm), 20, GRAVITY_STANDARD)
   discoveryDialogBody.innerHTML = `
     <div class="discovery-hero">
       <span class="discovery-badge">${rank}</span>
@@ -1220,7 +1541,7 @@ completeDiscoveryBtn.addEventListener('click', () => {
         <strong>${state.lengthCm.toFixed(1)} cm</strong>
       </div>
       <div class="discovery-stat">
-        <small>Observed T</small>
+        <small>Measured T</small>
         <strong>${measurement.observedSec.toFixed(3)} s</strong>
       </div>
       <div class="discovery-stat">
@@ -1230,9 +1551,9 @@ completeDiscoveryBtn.addEventListener('click', () => {
     </div>
     <div class="formula-callout">
       <strong>Deviation:</strong> <code>${dev.signedPct >= 0 ? '+' : ''}${dev.signedPct.toFixed(1)}%</code>
-      (${measurement.method === 'auto-track' ? 'Color Auto-Track' : 'Manual Stopwatch'}, ${state.sourceMode === 'camera' ? 'Live Camera' : 'Virtual Bench'})<br/>
+      (${methodLabel}, ${modeLabel})<br/>
       <strong>What you discovered:</strong> A pendulum's period depends on its length <em>L</em> and gravity <em>g</em>—not on the bob's mass. Doubling <em>L</em> from 25 cm to 100 cm doubles the period!
-      <br/><small style="color:#b7c8bc">Note: At θ = 20°, ideal small-angle theory underestimates by ~0.8% (corrected T ≈ ${smallAngle15.toFixed(3)} s).</small>
+      <br/><small style="color:#b7c8bc">Note: At θ = 20°, ideal small-angle theory underestimates by ~0.8% (corrected T ≈ ${smallAngle20.toFixed(3)} s).</small>
     </div>
     <div class="deck-footer-actions">
       <button type="button" class="action-btn secondary" id="discovery-log-btn">View Lab Logbook</button>
@@ -1248,8 +1569,12 @@ completeDiscoveryBtn.addEventListener('click', () => {
   })
   discoveryDialogBody.querySelector('#discovery-next-btn')?.addEventListener('click', () => {
     discoveryDialog.close()
-    timerResetBtn.click()
-    resetAutoBtn.click()
+    if (state.labMode === 'ar-virtual') {
+      resetArSession(false)
+    } else {
+      timerResetBtn.click()
+      resetAutoBtn.click()
+    }
   })
 })
 
@@ -1263,27 +1588,26 @@ function renderGuideTab(): void {
   if (state.guideTab === 'build') {
     guideTabContent.innerHTML = `
       <div class="formula-callout">
-        <strong>Household Materials:</strong> 60–100 cm cotton thread or ribbon · heavy small bob (metal nut, key, stone, or bright clay ball) · tape/chair/doorframe · ruler.
+        <strong>Three Ways to Investigate:</strong> Use <strong>AR Virtual Lab</strong> directly in your room with no physical kit, <strong>Physical Track</strong> with thread &amp; weight, or <strong>Virtual Bench</strong> offline.
       </div>
       <ul class="guide-list">
-        <li class="guide-item"><strong>1. Tie the Bob</strong><p>Tie your weight securely to one end of the string. Use a bright red, orange, yellow, or blue bob if you want to try Auto-Tracking.</p></li>
-        <li class="guide-item"><strong>2. Anchor the Pivot</strong><p>Tape or loop the top of the string onto a table edge, chair back, or hook so it swings freely without hitting anything.</p></li>
-        <li class="guide-item"><strong>3. Measure Length L (in cm)</strong><p>Measure from the pivot knot down to the <strong>center of the bob</strong> using a ruler or measuring tape, and enter L above.</p></li>
+        <li class="guide-item"><strong>AR Virtual Lab (No Kit Needed)</strong><p>Tap anywhere on the live camera view to anchor the virtual stand, drag the virtual bob to pull it aside, and release to measure real oscillation physics.</p></li>
+        <li class="guide-item"><strong>Physical Materials (Optional)</strong><p>60–100 cm cotton thread · heavy small bob (metal nut, key, stone, or bright clay ball) · tape/chair/doorframe · ruler.</p></li>
+        <li class="guide-item"><strong>Measure Length L (in cm)</strong><p>When using a real pendulum, measure from the pivot knot down to the <strong>center of the bob</strong> and enter L in cm.</p></li>
       </ul>
     `
   } else if (state.guideTab === 'investigate') {
     guideTabContent.innerHTML = `
       <ul class="guide-list">
-        <li class="guide-item"><strong>Step 1 · Align KANYA Lens</strong><p>Hold your phone steady facing the swing plane. Tap <strong>1. Pivot</strong> on the top knot, then <strong>2. Bob</strong> on the hanging weight.</p></li>
-        <li class="guide-item"><strong>Step 2 · Release at Small Angle (≤ 15°)</strong><p>Pull the bob aside gently inside the green ±15° arc and release without pushing.</p></li>
-        <li class="guide-item"><strong>Step 3 · Time 10 Oscillations</strong><p>Tap <strong>Start</strong> as the bob passes the center, tap <strong>+1 Oscillation</strong> on each full back-and-forth swing, and pause at 10 swings (or try <strong>Auto-Track</strong>).</p></li>
-        <li class="guide-item"><strong>Step 4 · Compare &amp; Save</strong><p>Compare your real observed period <code>T_obs = t / N</code> against <code>T_th = 2π√(L/g)</code>, save the trial, and test a different length L!</p></li>
+        <li class="guide-item"><strong>1. Position &amp; Pull (AR Virtual Lab)</strong><p>Tap the camera screen to place the apparatus, adjust Length L and Release θ (try ≤ 15° first, then 35°!), or drag the bob directly.</p></li>
+        <li class="guide-item"><strong>2. Physical Pendulum Calibration</strong><p>In <strong>Physical Track</strong>, tap <strong>1. Pivot</strong> on the top knot, then <strong>2. Bob</strong> on the hanging weight.</p></li>
+        <li class="guide-item"><strong>3. Count &amp; Compare</strong><p>Compare measured period <code>T_obs</code> against <code>T_th = 2π√(L/g)</code>, save trials at different lengths, and unlock <strong>Discover Law</strong>.</p></li>
       </ul>
     `
   } else {
     guideTabContent.innerHTML = `
       <div class="formula-callout">
-        <code>T = 2π√(L / g)</code> assumes an ideal simple pendulum with <code>g = 9.81 m/s²</code>. Real household setups differ slightly for five scientific reasons:
+        <code>T = 2π√(L / g)</code> assumes an ideal simple pendulum with <code>g = 9.81 m/s²</code>. Real setups (and nonlinear swings) differ for five scientific reasons:
       </div>
       <ul class="guide-list">
         ${IDEAL_PENDULUM_LIMITATIONS.map(
@@ -1335,10 +1659,22 @@ function renderLogbook(): void {
     .map(item => {
       const sign = item.deviationPct >= 0 ? '+' : ''
       const timeStr = new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      const sourceBadge =
+        item.sourceMode === 'ar-virtual'
+          ? 'AR Virtual Lab'
+          : item.sourceMode === 'camera'
+            ? 'Physical Camera'
+            : 'Virtual Bench'
+      const methodBadge =
+        item.timingMethod === 'ar-sim'
+          ? 'AR Sim'
+          : item.timingMethod === 'auto-track'
+            ? 'Auto-Track'
+            : 'Manual'
       return `
         <div class="log-card">
           <div class="log-card-top">
-            <span>${item.sourceMode === 'camera' ? 'Camera' : 'Virtual Bench'} · ${item.timingMethod === 'auto-track' ? 'Auto-Track' : 'Manual'} · ${timeStr}</span>
+            <span>${sourceBadge} · ${methodBadge} · ${timeStr}</span>
             <button type="button" class="mini-btn" data-delete-obs="${item.id}">Delete</button>
           </div>
           <div class="log-card-metrics">
@@ -1385,16 +1721,21 @@ for (const closeBtn of Array.from(document.querySelectorAll<HTMLButtonElement>('
 window.addEventListener('pagehide', stopCameraStream)
 window.addEventListener('beforeunload', stopCameraStream)
 exitLensBtn.addEventListener('click', () => {
+  clearCameraWaitTimer()
   if (rafId !== null) window.cancelAnimationFrame(rafId)
   stopCameraStream()
 })
 
-// Boot sequence
+// Boot sequence: AR Virtual Lab is the primary mode
 const params = new URLSearchParams(window.location.search)
-if (params.get('mode') === 'sim') {
-  activateSimulationFallback('off', 'Virtual Bench started via URL mode. Tap Live Cam anytime.')
+const urlMode = params.get('mode')
+if (urlMode === 'sim') {
+  activateVirtualBench('off', 'Virtual Bench started via URL mode. Tap AR Virtual Lab anytime.')
+} else if (urlMode === 'physical') {
+  void startCameraForMode('physical')
 } else {
-  void startCamera()
+  simulator.releaseFromAngle(state.arReleaseAngleDeg)
+  void startCameraForMode('ar-virtual')
 }
 
 syncUI()
