@@ -32,7 +32,10 @@ export function phonePage() {
         <h1 tabindex="-1">STEM over a phone call</h1>
         <p>Ask a question by voice or use the keypad for tutoring and career guidance in Kannada, English or Hindi.</p>
       </div>
-      <span class="phone-demo-label">Demo Mode · Browser simulation</span>
+      <div class="phone-heading-actions">
+        ${voiceButton()}
+        <span class="phone-demo-label">Demo Mode · Browser simulation</span>
+      </div>
     </div>
     <div class="phone-layout">
       <section class="handset-stage" aria-label="Interactive feature phone">
@@ -52,7 +55,6 @@ export function phonePage() {
           </div>
           <div class="microphone" aria-hidden="true"></div>
         </div>
-        <div class="phone-voice-entry">${voiceButton()}</div>
         <p>Use the buttons or your keyboard for the call menu.</p>
       </section>
       <section class="panel transcript-panel" aria-labelledby="transcript-heading">

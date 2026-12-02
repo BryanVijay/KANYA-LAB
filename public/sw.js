@@ -1,6 +1,6 @@
 const scope = self.registration.scope
 const cachePrefix = `stembridge:${scope}:`
-const cacheName = `${cachePrefix}v3`
+const cacheName = `${cachePrefix}v4`
 const shellUrl = new URL('./', scope).href
 
 self.addEventListener('install', event => {

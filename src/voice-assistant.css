@@ -1,6 +1,4 @@
 .smartphone-voice { margin: -12px 0 15px; }
-.phone-voice-entry { margin: 2px 0 0; width: min(100%, 264px); }
-.phone-voice-entry .voice-entry { width: 100%; }
 .voice-dialog { width: min(100% - 24px, 710px); max-height: calc(100dvh - 24px); margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink); background: var(--white); box-shadow: 0 20px 65px #0e2d2855; }
 .voice-dialog::backdrop { background: #13282084; }
 .voice-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
