@@ -12,6 +12,41 @@ export interface CameraEnvironment {
   mediaDevices?: Pick<MediaDevices, 'getUserMedia'> | null
 }
 
+export interface CameraTrackInfo {
+  facingMode?: string
+  label?: string
+}
+
+export function getActiveVideoTrackInfo(stream: MediaStream | null | undefined): CameraTrackInfo {
+  const track = stream?.getVideoTracks?.()[0]
+  if (!track) return {}
+  const settings = typeof track.getSettings === 'function' ? track.getSettings() : undefined
+  return {
+    facingMode: settings?.facingMode,
+    label: track.label,
+  }
+}
+
+/**
+ * Rear cameras ('environment') must stay un-mirrored so physical setups match reality,
+ * while front/user cameras and desktop webcams mirror naturally for hand-gesture control.
+ */
+export function inferDefaultMirrorVideo(
+  trackInfo: CameraTrackInfo,
+  userAgent: string = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+): boolean {
+  const facing = trackInfo.facingMode?.toLowerCase()
+  if (facing === 'environment') return false
+  if (facing === 'user') return true
+
+  const label = trackInfo.label ?? ''
+  if (/\b(back|rear|environment)\b/i.test(label)) return false
+  if (/\b(front|user|facetime|webcam|selfie|integrated)\b/i.test(label)) return true
+
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)
+  return !isMobile
+}
+
 export function stopMediaStream(stream: MediaStream | null | undefined): void {
   if (!stream) return
   for (const track of stream.getTracks()) {

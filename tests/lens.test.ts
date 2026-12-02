@@ -23,7 +23,12 @@ import {
   loadObservations,
   saveObservation,
 } from '../src/lens-storage.ts'
-import { requestRearCamera, stopMediaStream } from '../src/lens-camera.ts'
+import {
+  getActiveVideoTrackInfo,
+  inferDefaultMirrorVideo,
+  requestRearCamera,
+  stopMediaStream,
+} from '../src/lens-camera.ts'
 import { PendulumSimulator } from '../src/lens-simulator.ts'
 import {
   JarvisGestureController,
@@ -521,4 +526,26 @@ test('JarvisGestureController handles hover, pinch hysteresis, grab/drag, releas
   assert.equal(out.state, 'hand-lost')
   assert.equal(out.shouldReleaseBob, true)
   assert.equal(out.releaseReason, 'hand-lost')
+})
+
+test('inferDefaultMirrorVideo keeps rear cameras un-mirrored and mirrors front/desktop webcams', () => {
+  assert.equal(inferDefaultMirrorVideo({ facingMode: 'environment' }, 'Mozilla/5.0 (Linux; Android 14)'), false)
+  assert.equal(inferDefaultMirrorVideo({ facingMode: 'user' }, 'Mozilla/5.0 (Linux; Android 14)'), true)
+  assert.equal(inferDefaultMirrorVideo({ label: 'camera2 0, facing back' }, 'Mozilla/5.0 (Linux; Android 14)'), false)
+  assert.equal(inferDefaultMirrorVideo({ label: 'FaceTime HD Camera' }, 'Mozilla/5.0 (Macintosh; Intel Mac OS X)'), true)
+  assert.equal(inferDefaultMirrorVideo({}, 'Mozilla/5.0 (Linux; Android 14; SM-A146B)'), false)
+  assert.equal(inferDefaultMirrorVideo({}, 'Mozilla/5.0 (Macintosh; Intel Mac OS X)'), true)
+
+  const fakeStream = {
+    getVideoTracks: () => [
+      {
+        label: 'Back Camera',
+        getSettings: () => ({ facingMode: 'environment' }),
+      },
+    ],
+  } as unknown as MediaStream
+  assert.deepEqual(getActiveVideoTrackInfo(fakeStream), {
+    facingMode: 'environment',
+    label: 'Back Camera',
+  })
 })

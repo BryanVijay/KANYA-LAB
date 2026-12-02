@@ -70,6 +70,7 @@ function homePage() {
           <p>Predict how a pendulum will swing, test a virtual model, then compare it with your own measurements using a string and a small weight.</p>
           <div class="hero-actions">
             <a class="button primary" href="#twinlab">${icon('flask', 18)} Start the TwinLab experiment</a>
+            <a class="button lens-launch" href="${base}lens.html">${icon('lens', 18)} Open KANYA Lens (AR)</a>
             <a class="button secondary" href="#phone">${icon('phone', 18)} Try Basic Phone Mode</a>
             <a class="button secondary" href="#profile">Start the demo</a>
           </div>
@@ -84,6 +85,16 @@ function homePage() {
             <span><strong>Meet Asha</strong><small>Class 10 · Rural Karnataka · Fictional student</small></span>
           </figcaption>
         </figure>
+      </section>
+      <section class="journey lens-spotlight" aria-labelledby="lens-heading">
+        <div class="lens-banner">
+          <div class="lens-banner-copy">
+            <span class="lens-badge">${icon('lens', 16)} AR SCIENTIFIC DISCOVERY · PENDULUM VISION</span>
+            <h2 id="lens-heading">KANYA Lens: Investigate physics through your camera</h2>
+            <p>Overlay a live scientific protractor on a real pendulum or manipulate an AR pendulum using touch or hand pinch gestures, then compare observed periods with T = 2π√(L/g).</p>
+          </div>
+          <a class="button lens-banner-cta" href="${base}lens.html">${icon('lens', 18)} Launch KANYA Lens</a>
+        </div>
       </section>
       <section class="journey access-modes" aria-labelledby="access-heading">
         <div class="journey-heading"><h2 id="access-heading">Two ways to learn</h2></div>
@@ -415,7 +426,10 @@ document.querySelector('.skip-link')!.addEventListener('click', event => {
 })
 render()
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+const isNativeCapacitor = Boolean(
+  (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.(),
+)
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !isNativeCapacitor) {
   navigator.serviceWorker.register(`${base}sw.js`).catch(() => {
     // The prototype still works while the local files are available.
   })

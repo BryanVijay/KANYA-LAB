@@ -61,6 +61,15 @@ nav a[aria-current], nav a:hover { background: var(--mint); color: var(--ink); }
 .primary:hover { background: #285641; border-color: #285641; }
 .secondary { color: var(--forest); background: #fcfbf6; border-color: #ccd8cc; }
 .secondary:hover { background: #eaf1e7; border-color: #a7beb0; }
+.lens-launch { color: #102b22; background: #f2cf7c; border-color: #dcb45a; box-shadow: 0 4px 10px #102b2218; }
+.lens-launch:hover { background: #f7d991; border-color: #c9a148; }
+.lens-banner { display: flex; align-items: center; justify-content: space-between; gap: 18px 24px; flex-wrap: wrap; padding: 20px 22px; border-radius: 18px; border: 1px solid #2b5443; background: linear-gradient(135deg, #112d23, #1c4435); color: #f6f5ee; box-shadow: 0 10px 24px #102b221a; }
+.lens-banner-copy { flex: 1 1 320px; min-width: 0; }
+.lens-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #e5be6724; border: 1px solid #e5be6766; color: #f3d78e; font-size: 11px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; margin-bottom: 9px; }
+.lens-banner h2 { color: #fffef5; font-size: clamp(23px, 2.5vw, 31px); margin-bottom: 6px; }
+.lens-banner p { color: #d5e4da; font-size: 15px; line-height: 1.55; max-width: 640px; }
+.lens-banner-cta { flex: 0 0 auto; color: #102b22; background: #f2cf7c; border-color: #f2cf7c; box-shadow: 0 4px 12px #0000002e; }
+.lens-banner-cta:hover { background: #f9df9c; border-color: #f9df9c; }
 .hero-benefits { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin-top: 20px; color: #4c6356; font-size: 14px; font-weight: 600; }
 .hero-benefits span { display: inline-flex; align-items: center; gap: 7px; }
 .hero-benefits svg { color: #527861; }

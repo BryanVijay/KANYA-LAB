@@ -24,7 +24,12 @@ import type { ExperimentSourceMode, ObservationRecord, TimingMethod } from './le
 import { BobColorTracker } from './lens-tracker'
 import type { TrackingFrameResult } from './lens-tracker'
 import { PendulumSimulator } from './lens-simulator'
-import { requestRearCamera, stopMediaStream } from './lens-camera'
+import {
+  getActiveVideoTrackInfo,
+  inferDefaultMirrorVideo,
+  requestRearCamera,
+  stopMediaStream,
+} from './lens-camera'
 import type { CameraStatus } from './lens-camera'
 import {
   HAND_CONNECTIONS,
@@ -66,6 +71,7 @@ interface AppState {
   gestureEnabled: boolean
   showSkeleton: boolean
   mirrorVideo: boolean
+  mirrorUserOverrode: boolean
   handLandmarks: ReadonlyArray<NormalizedLandmark2D>
   gestureOutput: GestureFrameOutput
   lastHandInferPerfMs: number
@@ -505,6 +511,7 @@ const state: AppState = {
   gestureEnabled: true,
   showSkeleton: true,
   mirrorVideo: false,
+  mirrorUserOverrode: false,
   handLandmarks: [],
   gestureOutput: emptyGestureOutput,
   lastHandInferPerfMs: 0,
@@ -625,6 +632,9 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
   }
 
   activeStream = result.stream
+  if (!state.mirrorUserOverrode) {
+    state.mirrorVideo = inferDefaultMirrorVideo(getActiveVideoTrackInfo(result.stream))
+  }
   videoEl.srcObject = result.stream
   await videoEl.play().catch(() => undefined)
   state.cameraState = 'active'
@@ -1610,6 +1620,7 @@ skeletonToggleBtn.addEventListener('click', () => {
 })
 
 mirrorToggleBtn.addEventListener('click', () => {
+  state.mirrorUserOverrode = true
   state.mirrorVideo = !state.mirrorVideo
   jarvisGesture.reset()
   syncUI()

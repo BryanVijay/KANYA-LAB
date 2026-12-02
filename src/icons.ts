@@ -33,6 +33,7 @@ const icons: Record<string, string> = {
   speaker: '<path d="M3 9h4l5-4v14l-5-4H3zM15 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/>',
   signal: '<path d="M4 19v-3m5 3v-6m5 6v-9m5 9V6"/>',
   cloud: '<path d="M7 18a4 4 0 1 1 1-7.9 5.5 5.5 0 0 1 10.6 1.8A3 3 0 1 1 19 18Z"/>',
+  lens: '<path d="M4 8V6a2 2 0 0 1 2-2h2m8 0h2a2 2 0 0 1 2 2v2m0 8v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/>',
 }
 
 export function icon(name: string, size = 22) {
