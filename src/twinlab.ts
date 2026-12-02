@@ -139,12 +139,12 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
     if (run.stage === 'revision') return `<h2 id="twin-task-heading" tabindex="-1">${t.revise}</h2>
       <form data-action="revision"><label class="field">${t.revision}<input name="prediction" type="number" min="0" step="any" inputmode="decimal" value="${active?.prediction.periodSeconds ?? ''}" required></label>
       <button class="button primary" type="submit">${t.finish}</button></form>`
-    if (run.stage === 'completion') return `<h2 id="twin-task-heading" tabindex="-1">${t.complete}</h2><p>${canSave ? t.dataSaved : t.savingUnavailable}</p>${button('new', t.newRun)}`
     if (!summary || !active) return ''
+    const complete = run.stage === 'completion'
     const spread = summary.sampleStandardDeviationSeconds
     const hint = spread !== null && spread / summary.meanPeriodSeconds > .05 ? t.hintSpread
       : (summary.comparison.percentageDeviation ?? Infinity) >= 10 ? t.hintLarge : t.hintSmall
-    return `<h2 id="twin-task-heading" tabindex="-1">${t.compare}</h2>
+    return `<h2 id="twin-task-heading" tabindex="-1">${complete ? t.complete : t.compare}</h2>
       <div class="twin-results">
         <div><span>${t.guess}</span><strong>${number(active.prediction.periodSeconds, 3)} ${t.seconds}</strong></div>
         <div><span>${t.theory}</span><strong>${number(summary.comparison.theoreticalPeriodSeconds, 3)} ${t.seconds}</strong></div>
@@ -153,7 +153,8 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
       </div>
       <p>${number(summary.count, 0)} ${t.trials}${spread === null ? '' : ` · ${t.spread} ${number(spread, 3)} ${t.seconds}`}</p>
       <div class="twin-tip">${icon('light', 19)}<div><strong>${t.hints}</strong><p>${hint}</p></div></div>
-      <div class="twin-actions">${button('repeat-trials', t.addTrial)}${button('begin-condition', t.changeLength, 'secondary')}${button('reflect', t.reflect, 'secondary')}</div>`
+      <div class="twin-actions">${complete ? button('new', t.newRun)
+        : `${button('repeat-trials', t.addTrial)}${button('begin-condition', t.changeLength, 'secondary')}${button('reflect', t.reflect, 'secondary')}`}</div>`
   }
 
   function journalRows(state: Investigation) {
