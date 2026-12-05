@@ -1,4 +1,6 @@
 export const GRAVITY_STANDARD = 9.81 // m/s^2 (standard school physics acceleration due to gravity)
+export const MIN_PENDULUM_LENGTH_CM = 5
+export const MAX_PENDULUM_LENGTH_CM = 500
 
 export interface Point2D {
   x: number

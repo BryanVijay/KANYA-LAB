@@ -1,4 +1,5 @@
-import type { Point2D } from './lens-physics'
+import { cmToMeters, MAX_PENDULUM_LENGTH_CM, MIN_PENDULUM_LENGTH_CM } from './lens-physics.ts'
+import type { Point2D } from './lens-physics.ts'
 
 const SIM_GRAVITY = 9.81
 
@@ -25,7 +26,7 @@ export class PendulumSimulator {
   private customPivot: Point2D | null = null
 
   setLengthMeters(lengthMeters: number): void {
-    this.lengthMeters = Math.max(0.08, Math.min(3.5, lengthMeters))
+    this.lengthMeters = Math.max(cmToMeters(MIN_PENDULUM_LENGTH_CM), Math.min(cmToMeters(MAX_PENDULUM_LENGTH_CM), lengthMeters))
   }
 
   getLengthMeters(): number {

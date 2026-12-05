@@ -2,6 +2,8 @@ import './lens.css'
 import {
   GRAVITY_STANDARD,
   IDEAL_PENDULUM_LIMITATIONS,
+  MAX_PENDULUM_LENGTH_CM,
+  MIN_PENDULUM_LENGTH_CM,
   OscillationCycleDetector,
   angleFromVerticalDeg,
   cmToMeters,
@@ -197,7 +199,7 @@ root.innerHTML = `
 
       <div class="length-control">
         <label for="length-cm-input">Length L</label>
-        <input id="length-cm-input" class="length-input" type="number" min="10" max="300" step="0.5" value="50" />
+        <input id="length-cm-input" class="length-input" type="number" min="${MIN_PENDULUM_LENGTH_CM}" max="${MAX_PENDULUM_LENGTH_CM}" step="0.5" value="50" />
         <span class="unit-tag">cm</span>
         <div class="preset-row" aria-label="Length presets">
           <button type="button" class="preset-chip" data-cm="30">30</button>
@@ -496,6 +498,7 @@ let rafId: number | null = null
 let lastFramePerfMs = performance.now()
 let toastTimer: number | null = null
 let cameraWaitTimer: number | null = null
+let cameraRequest = 0
 
 const params = new URLSearchParams(window.location.search)
 const state: AppState = {
@@ -577,9 +580,10 @@ function clearCameraWaitTimer(): void {
 }
 
 function activateVirtualBench(reasonState: CameraStatus, message: string): void {
+  cameraRequest += 1
   clearCameraWaitTimer()
   stopCameraStream()
-  state.labMode = 'virtual-bench'
+  setLabMode('virtual-bench')
   state.cameraState = reasonState
   state.cameraMessage = message
   state.trail = []
@@ -606,8 +610,9 @@ async function initGestureModel(): Promise<void> {
 }
 
 async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promise<void> {
+  const request = ++cameraRequest
   clearCameraWaitTimer()
-  state.labMode = targetMode
+  setLabMode(targetMode)
   state.cameraState = 'starting'
   state.cameraMessage = ''
   cameraBanner.hidden = true
@@ -632,12 +637,11 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
   }, 2200)
 
   const result = await requestRearCamera()
-  clearCameraWaitTimer()
-
-  if (!usesCamera(state.labMode)) {
+  if (request !== cameraRequest) {
     if (result.stream) stopMediaStream(result.stream)
     return
   }
+  clearCameraWaitTimer()
 
   if (!result.ok || !result.stream) {
     activateVirtualBench(result.status, result.message)
@@ -650,6 +654,7 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
   }
   videoEl.srcObject = result.stream
   await videoEl.play().catch(() => undefined)
+  if (request !== cameraRequest) return
   state.cameraState = 'active'
   state.cameraMessage = ''
   cameraBanner.hidden = true
@@ -659,9 +664,6 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
 
 function switchLabMode(nextMode: LabMode): void {
   if (nextMode === state.labMode) return
-  state.trail = []
-  state.draggingTarget = null
-  state.arIsGrabbed = false
 
   if (nextMode === 'virtual-bench') {
     activateVirtualBench('off', '')
@@ -669,7 +671,6 @@ function switchLabMode(nextMode: LabMode): void {
   }
 
   if (nextMode === 'ar-virtual') {
-    state.autoTrackEnabled = false
     resetArSession(false)
     void startCameraForMode('ar-virtual')
     return
@@ -677,6 +678,40 @@ function switchLabMode(nextMode: LabMode): void {
 
   // Physical Tracking mode
   void startCameraForMode('physical')
+}
+
+function setLabMode(mode: LabMode): void {
+  if (state.labMode === mode) return
+  state.labMode = mode
+  resetMeasurements()
+  tracker.clearTarget()
+  state.autoTrackEnabled = false
+  state.toolMode = 'pivot'
+  state.pivot = null
+  state.bob = null
+  state.draggingTarget = null
+  state.arIsGrabbed = false
+  jarvisGesture.reset()
+  state.gestureOutput = emptyGestureOutput
+  state.handLandmarks = []
+}
+
+function resetStopwatch(): void {
+  state.stopwatchRunning = false
+  state.stopwatchStartPerfMs = 0
+  state.stopwatchAccumulatedMs = 0
+  state.manualOscillations = 0
+  timerReadout.textContent = '00.00 s'
+}
+
+function resetMeasurements(): void {
+  resetStopwatch()
+  physicalCycleDetector.reset()
+  arCycleDetector.reset()
+  state.arElapsedSec = 0
+  state.lastTracking = { found: false, positionView: null, confidence: 0, matchedPixels: 0, status: 'lost' }
+  state.trackedAngleDeg = null
+  state.trail = []
 }
 
 function resetArSession(recenterPivot: boolean): void {
@@ -1693,35 +1728,29 @@ tabAutoBtn.addEventListener('click', () => {
 // Length controls
 function updateLengthCm(raw: number): void {
   if (!Number.isFinite(raw)) return
-  state.lengthCm = Math.max(5, Math.min(500, raw))
-  lengthCmInput.value = String(state.lengthCm)
-  simulator.setLengthMeters(cmToMeters(state.lengthCm))
-  if (state.labMode === 'ar-virtual') {
-    arCycleDetector.reset()
-    state.arElapsedSec = 0
-    state.trail = []
-  }
+  const lengthCm = Math.max(MIN_PENDULUM_LENGTH_CM, Math.min(MAX_PENDULUM_LENGTH_CM, raw))
+  if (lengthCm === state.lengthCm) return
+  state.lengthCm = lengthCm
+  resetMeasurements()
   syncUI()
 }
 
 lengthCmInput.addEventListener('input', () => {
   const val = Number(lengthCmInput.value)
-  if (Number.isFinite(val) && val >= 5 && val <= 500) {
-    state.lengthCm = val
-    simulator.setLengthMeters(cmToMeters(val))
-    if (state.labMode === 'ar-virtual') {
-      arCycleDetector.reset()
-      state.arElapsedSec = 0
-      state.trail = []
-    }
-    syncUI()
+  if (val >= MIN_PENDULUM_LENGTH_CM && val <= MAX_PENDULUM_LENGTH_CM) {
+    updateLengthCm(val)
   }
+})
+
+lengthCmInput.addEventListener('change', () => {
+  lengthCmInput.value = String(state.lengthCm)
 })
 
 for (const chip of presetChips) {
   chip.addEventListener('click', () => {
     const val = Number(chip.dataset.cm)
     updateLengthCm(val)
+    lengthCmInput.value = String(state.lengthCm)
   })
 }
 
@@ -1740,10 +1769,7 @@ timerToggleBtn.addEventListener('click', () => {
 })
 
 timerResetBtn.addEventListener('click', () => {
-  state.stopwatchRunning = false
-  state.stopwatchAccumulatedMs = 0
-  state.manualOscillations = 0
-  timerReadout.textContent = '00.00 s'
+  resetStopwatch()
   syncUI()
 })
 
@@ -1858,7 +1884,9 @@ completeDiscoveryBtn.addEventListener('click', () => {
   const latest = state.observations[0]
   const alreadySaved =
     latest &&
-    Math.abs(latest.lengthCm - state.lengthCm) < 0.05 &&
+    latest.lengthCm === state.lengthCm &&
+    latest.sourceMode === getStorageSourceMode() &&
+    latest.timingMethod === measurement.method &&
     latest.oscillations === measurement.oscillations &&
     Math.abs(latest.observedPeriodSec - measurement.observedSec) < 0.002
   if (!alreadySaved) {
@@ -2076,6 +2104,7 @@ for (const closeBtn of Array.from(document.querySelectorAll<HTMLButtonElement>('
 
 // Cleanup camera tracks and MediaPipe resources when leaving experience
 function cleanupResources(): void {
+  cameraRequest += 1
   clearCameraWaitTimer()
   if (rafId !== null) {
     window.cancelAnimationFrame(rafId)

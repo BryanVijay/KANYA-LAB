@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs tests/*.test.ts",
+    "test:browser": "node --test tests/recovery.browser.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

@@ -304,6 +304,14 @@ test('PendulumSimulator integrates accurate period matching T = 2π√(L/g)', ()
   assert.ok(Math.abs(snap.estimatedPeriodSec! - expectedT) < 0.03)
 })
 
+test('PendulumSimulator uses the measured length throughout the Lens input range', () => {
+  const simulator = new PendulumSimulator()
+  for (const lengthCm of [5, 500]) {
+    simulator.setLengthMeters(cmToMeters(lengthCm))
+    assert.equal(simulator.getLengthMeters(), cmToMeters(lengthCm))
+  }
+})
+
 test('PendulumSimulator supports custom pivot placement, touch displacement, and ar-virtual storage', () => {
   const sim = new PendulumSimulator()
   sim.setLengthMeters(0.8)
