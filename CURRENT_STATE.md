@@ -1,4 +1,6 @@
-# Current prototype audit
+# Original prototype audit
+
+This is the competition-era baseline. The [project README](README.md) describes the current application and publication media.
 
 This audit covers `f5634fc` on `checkpoint/agent-00-prototype`. Agent 01A subsequently added a standalone pendulum engine and scientific tests. Contracts, test evidence and recovery instructions are in [ARCHITECTURE.md](ARCHITECTURE.md) and [TESTING.md](TESTING.md).
 

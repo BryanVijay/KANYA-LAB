@@ -105,8 +105,6 @@ export function bindDidiPods(root: HTMLElement, defaultLanguage: Language) {
     for (const button of page.querySelectorAll<HTMLButtonElement>('[data-pod-topic]')) {
       button.setAttribute('aria-pressed', String(button.dataset.podTopic === topic))
     }
-    const url = `${import.meta.env.BASE_URL}didi-audio/${lang}-${topic}.m4a`
-    page.querySelector<HTMLAudioElement>('#pod-example audio')?.pause()
     find('#pod-example').innerHTML = `
       <article class="pod-bubble pod-bubble-learner">
         <span class="pod-byline"><strong>${t.members[sample.author]}</strong> · ${t.sampleQuestion}</span>
@@ -115,8 +113,6 @@ export function bindDidiPods(root: HTMLElement, defaultLanguage: Language) {
       <article class="pod-bubble pod-bubble-mentor">
         <span class="pod-byline"><strong>${t.mentorName}</strong> · ${t.sampleReply}</span>
         <p>${sample.answer}</p>
-        <div class="pod-audio-label">${icon('speaker', 17)} ${t.play}</div>
-        <audio controls preload="metadata" src="${url}" aria-label="${t.play}"></audio>
       </article>`
   }
 

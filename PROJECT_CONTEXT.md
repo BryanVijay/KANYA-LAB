@@ -1,5 +1,7 @@
 # KANYA_LAB 2.0 project context
 
+This document records the original design direction. The [project README](README.md) lists the experiences now implemented.
+
 **Turning everyday life into a STEM laboratory.**
 
 KANYA_LAB began as an IEEE Women in Engineering competition prototype for rural girls in India. A judge found the general tutoring experience easy to reproduce with a general-purpose assistant and singled out virtual laboratories for further development. KANYA_LAB 2.0 puts the learner's own experimental work at the center.

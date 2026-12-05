@@ -1,5 +1,7 @@
 # Development roadmap
 
+This document records the original delivery plan and handoffs. The [current roadmap](README.md#prototype-limits-and-roadmap) reflects the implemented Lens and TwinLab work.
+
 ## Delivery sequence
 
 1. **Agent 00 — Audit and preserve.** Capture the working prototype, establish baseline evidence and document the design and Android readiness.

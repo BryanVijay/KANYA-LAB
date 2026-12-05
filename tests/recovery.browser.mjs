@@ -345,7 +345,24 @@ test('A fresh offline visit opens Lens from Home and honors Virtual Bench and Pr
   assert.equal((await lensTrials(page))[0].sourceMode, 'simulation')
   await page.click('#exit-lens-btn')
   await page.waitFor('!!document.querySelector("#hero-heading")')
-  assert.equal(await page.evaluate('fetch("/didi-audio/en-engineering.m4a", { headers: { Range: "bytes=0-15" } }).then(r => r.status)'), 206)
+  assert.equal(await page.evaluate('!!document.querySelector(".hero-pendulum")'), true)
+  await page.click('[data-nav="profile"]')
+  await page.waitFor('document.querySelector(".student-card h2")?.textContent === "Asha"')
+  await page.click('[data-nav="pods"]')
+  await page.waitFor('!!document.querySelector("#pod-example .pod-bubble-mentor p")')
+  const mentorText = await page.text('#pod-example .pod-bubble-mentor p')
+  await page.evaluate(`(() => {
+    const language = document.querySelector('#pod-language')
+    language.value = 'hi'
+    language.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  assert.notEqual(await page.text('#pod-example .pod-bubble-mentor p'), mentorText)
+  assert.equal(await page.evaluate('!!document.querySelector("#pod-example audio")'), false)
+  await page.evaluate(`(() => {
+    document.querySelector('#pod-question').value = 'Prototype test question'
+    document.querySelector('#pod-form').requestSubmit()
+  })()`)
+  await page.waitFor('document.querySelector("#pod-messages").textContent.includes("Prototype test question")')
 
   await page.click('[data-nav="twinlab"]')
   await page.waitFor(twinReady)

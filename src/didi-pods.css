@@ -29,7 +29,6 @@
 .pod-bubble-mentor { background: #faf4e4; border: 1px solid #efe4c9; }
 .pod-byline { color: #3f6450; font-size: 13px; }
 .pod-bubble p { font-size: 15px; margin-top: 3px; }
-.pod-audio-label { color: #67502b; font-weight: 650; font-size: 13px; display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .pod-thread audio { display: block; width: min(100%, 395px); height: 38px; margin-top: 4px; }
 .pod-local { margin-block: 13px 10px; }
 .pod-empty, .pod-status, .pod-offline { color: var(--muted); font-size: 13px; }

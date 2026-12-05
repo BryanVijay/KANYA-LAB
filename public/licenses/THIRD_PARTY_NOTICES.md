@@ -11,3 +11,7 @@ Upstream references include the [npm package](https://www.npmjs.com/package/@med
 The web build includes Vite's generated module preload runtime. The Android package also includes the Capacitor runtime. Both projects use the MIT license. See the [Vite license](VITE-LICENSE.txt) and [Capacitor license](CAPACITOR-LICENSE.txt).
 
 These notices cover the listed components. They grant no license for KANYA_LAB's source code, project branding, or demo media.
+
+## Publication media
+
+The student illustration and prerecorded mentor clips from the local competition prototype were excluded because their redistribution permission could not be established. The published screenshots show the running application with synthetic inputs and sample data.

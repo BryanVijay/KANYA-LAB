@@ -79,10 +79,13 @@ function homePage() {
           </div>
         </div>
         <figure class="hero-figure">
-          <img src="${base}asha-lab.jpg" width="1400" height="933" alt="Illustrative portrait of a schoolgirl connecting wires to a small lamp in a Karnataka school veranda." fetchpriority="high">
+          <div class="hero-pendulum" aria-hidden="true">
+            <span class="hero-pendulum-centerline"></span>
+            <span class="hero-pendulum-arm"></span>
+          </div>
           <figcaption>
-            <span class="caption-mark">${icon('pin', 18)}</span>
-            <span><strong>Meet Asha</strong><small>Class 10 · Rural Karnataka · Fictional student</small></span>
+            <span class="caption-mark">${icon('flask', 18)}</span>
+            <span><strong>Simple pendulum</strong><small>String, small weight, ruler and timer</small></span>
           </figcaption>
         </figure>
       </section>
@@ -175,7 +178,6 @@ function profilePage() {
         </div>
       </form>
       <aside class="student-card panel">
-        <img src="${base}asha-lab.jpg" width="1400" height="933" alt="" />
         <div class="student-copy">
           <span class="detail-label">Fictional student</span>
           <h2>Asha</h2>

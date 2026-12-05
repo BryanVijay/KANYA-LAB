@@ -1,5 +1,7 @@
 # Agent 00 baseline and verification
 
+This record refers to the original local checkout and its private checkpoint IDs. See the [project README](README.md#verification) for current checks on the published tree.
+
 The audit ran on December 2, 2026 on an arm64 Mac with Node 26.13.1 and npm 11.20.0. It used the existing local Vite server and isolated headless Chrome profiles. A separate Vite production preview and a plain static server were used for offline and portability checks. Controlled speech input exercised recording and transcription without using a physical microphone.
 
 ## Recoverable source checkpoint

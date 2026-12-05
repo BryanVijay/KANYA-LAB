@@ -1,5 +1,7 @@
 # Android build readiness
 
+This is the original packaging assessment. It predates KANYA Lens and the retirement of bundled mentor audio from the publication build. The source publication contains no APK or native workspace.
+
 The web build is ready for a packaging trial. It already emits a static `dist/` folder with `index.html`, JavaScript, styles and local assets. The hash routes are suitable for an embedded WebView. The audit did not scaffold an Android project or build an APK. Capacitor's existing-project workflow copies the production web directory into the native project. [Installing Capacitor](https://capacitorjs.com/docs/getting-started) · [Capacitor Android](https://capacitorjs.com/docs/android)
 
 ## App identity and packaging contract
