@@ -85,6 +85,31 @@ button {
   transform: scaleX(-1);
 }
 
+.lens-viewport.privacy-mode .lens-video {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lens-viewport.privacy-mode::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-color: #071612;
+  background-image:
+    linear-gradient(rgba(101, 191, 157, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(101, 191, 157, 0.14) 1px, transparent 1px),
+    linear-gradient(rgba(101, 191, 157, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(101, 191, 157, 0.06) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  background-position: center;
+}
+
+.lens-viewport.privacy-mode .lens-sim-canvas {
+  z-index: 1;
+}
+
 .lens-sim-canvas {
   display: block;
 }
@@ -275,6 +300,16 @@ button {
   backdrop-filter: blur(10px);
   font-size: 12px;
   font-weight: 600;
+}
+
+.privacy-toggle:hover,
+.privacy-toggle[aria-pressed='true'] {
+  border-color: var(--lens-emerald);
+}
+
+.privacy-toggle[aria-pressed='true'] {
+  background: #164b39;
+  color: #e1faeb;
 }
 
 .telemetry-chip strong {

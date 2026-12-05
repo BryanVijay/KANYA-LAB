@@ -6,6 +6,16 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 
+# Local Android outputs, SDK paths and signing settings
+*.apk
+*.aab
+.gradle/
+local.properties
+key.properties
+keystore.properties
+.idea/workspace.xml
+.idea/shelf/
+
 .env
 .env.*
 *.env

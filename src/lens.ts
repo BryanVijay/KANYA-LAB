@@ -53,6 +53,7 @@ interface TrailSample {
 
 interface AppState {
   labMode: LabMode
+  privacyMode: boolean
   cameraState: CameraStatus
   cameraMessage: string
   toolMode: ToolMode
@@ -121,7 +122,7 @@ root.innerHTML = `
   </header>
 
   <main class="lens-viewport" id="lens-viewport">
-    <video class="lens-video" id="camera-video" playsinline muted autoplay></video>
+    <video class="lens-video" id="camera-video" playsinline muted autoplay aria-hidden="true" disablepictureinpicture disableremoteplayback></video>
     <canvas class="lens-sim-canvas" id="sim-canvas" hidden></canvas>
     <canvas class="lens-overlay-canvas" id="overlay-canvas"></canvas>
 
@@ -134,6 +135,7 @@ root.innerHTML = `
 
     <div class="stage-hud-overlay">
       <div class="telemetry-strip">
+        <button type="button" class="telemetry-chip privacy-toggle" id="privacy-toggle-btn" aria-pressed="false" title="Hide the camera preview and keep hand tracking on device">Privacy Mode</button>
         <div class="telemetry-chip" id="hud-calibration-chip">
           <span>Step:</span>
           <strong id="hud-step-label">Tap view to place · Drag bob</strong>
@@ -210,7 +212,7 @@ root.innerHTML = `
       <!-- Mode 1 Left Card: AR Virtual Lab Controls & Live Readouts -->
       <div class="deck-card" id="ar-virtual-panel">
         <div class="card-header">
-          <span>Virtual Apparatus (Live Camera AR)</span>
+          <span>Virtual Apparatus</span>
           <span class="source-tag real" id="ar-source-tag">AR · Live Cam</span>
         </div>
         <div class="ar-stats-grid">
@@ -391,6 +393,7 @@ const modePhysicalBtn = document.querySelector<HTMLButtonElement>('#mode-physica
 const modeBenchBtn = document.querySelector<HTMLButtonElement>('#mode-bench-btn')!
 
 const hudStepLabel = document.querySelector<HTMLElement>('#hud-step-label')!
+const privacyToggleBtn = document.querySelector<HTMLButtonElement>('#privacy-toggle-btn')!
 const hudLengthLabel = document.querySelector<HTMLElement>('#hud-length-label')!
 const hudTheoryLabel = document.querySelector<HTMLElement>('#hud-theory-label')!
 const hudAngleChip = document.querySelector<HTMLElement>('#hud-angle-chip')!
@@ -494,8 +497,10 @@ let lastFramePerfMs = performance.now()
 let toastTimer: number | null = null
 let cameraWaitTimer: number | null = null
 
+const params = new URLSearchParams(window.location.search)
 const state: AppState = {
   labMode: 'ar-virtual',
+  privacyMode: params.get('privacy') === '1',
   cameraState: 'starting',
   cameraMessage: '',
   toolMode: 'pivot',
@@ -527,8 +532,18 @@ const state: AppState = {
   observations: loadObservations(),
 }
 
-function usesCameraBackground(mode: LabMode): boolean {
+function usesCamera(mode: LabMode): boolean {
   return mode === 'ar-virtual' || mode === 'physical'
+}
+
+function handTrackingEnabled(): boolean {
+  return state.privacyMode || state.gestureEnabled
+}
+
+function applyPrivacyMode(): void {
+  // Hide the preview independently of capture so decoded frames still reach MediaPipe.
+  viewportEl.classList.toggle('privacy-mode', state.privacyMode)
+  privacyToggleBtn.setAttribute('aria-pressed', String(state.privacyMode))
 }
 
 function getStorageSourceMode(): ExperimentSourceMode {
@@ -582,7 +597,7 @@ function activateVirtualBench(reasonState: CameraStatus, message: string): void 
 }
 
 async function initGestureModel(): Promise<void> {
-  if (!state.gestureEnabled || state.labMode !== 'ar-virtual' || state.cameraState !== 'active') return
+  if (!handTrackingEnabled() || state.labMode !== 'ar-virtual' || state.cameraState !== 'active') return
   const ok = await handLandmarker.ensureInitialized()
   if (!ok && state.labMode === 'ar-virtual') {
     showToast(handLandmarker.getErrorMessage() || 'Hand model unavailable — touch controls active.')
@@ -602,15 +617,13 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
 
   if (activeStream) {
     state.cameraState = 'active'
-    if (targetMode === 'ar-virtual' && state.gestureEnabled) {
-      void initGestureModel()
-    }
+    void initGestureModel()
     syncUI()
     return
   }
 
   cameraWaitTimer = window.setTimeout(() => {
-    if (state.cameraState === 'starting' && usesCameraBackground(state.labMode)) {
+    if (state.cameraState === 'starting' && usesCamera(state.labMode)) {
       cameraBannerText.textContent =
         'Waiting for camera permission. Allow access above, or switch to Virtual Bench now.'
       cameraBanner.classList.remove('error')
@@ -621,7 +634,7 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
   const result = await requestRearCamera()
   clearCameraWaitTimer()
 
-  if (!usesCameraBackground(state.labMode)) {
+  if (!usesCamera(state.labMode)) {
     if (result.stream) stopMediaStream(result.stream)
     return
   }
@@ -640,9 +653,7 @@ async function startCameraForMode(targetMode: 'ar-virtual' | 'physical'): Promis
   state.cameraState = 'active'
   state.cameraMessage = ''
   cameraBanner.hidden = true
-  if (state.labMode === 'ar-virtual' && state.gestureEnabled) {
-    void initGestureModel()
-  }
+  void initGestureModel()
   syncUI()
 }
 
@@ -730,6 +741,8 @@ function syncUI(): void {
   const lengthMeters = cmToMeters(state.lengthCm)
   const theorySec = theoreticalPeriod(lengthMeters, GRAVITY_STANDARD)
   const freqHz = theoreticalFrequency(lengthMeters, GRAVITY_STANDARD)
+  const gesturesOn = handTrackingEnabled()
+  const skeletonOn = state.privacyMode || state.showSkeleton
 
   simulator.setLengthMeters(lengthMeters)
 
@@ -739,9 +752,11 @@ function syncUI(): void {
   modeBenchBtn.classList.toggle('active', state.labMode === 'virtual-bench')
 
   // Top-right camera status button & fallback banner
-  if (usesCameraBackground(state.labMode)) {
+  if (usesCamera(state.labMode)) {
     sourceBtnLabel.textContent =
-      state.cameraState === 'active'
+      state.privacyMode
+        ? 'Cam Hidden'
+        : state.cameraState === 'active'
         ? state.labMode === 'ar-virtual'
           ? 'AR Cam On'
           : 'Live Cam'
@@ -801,15 +816,18 @@ function syncUI(): void {
   // AR Virtual Lab UI
   arAngleSlider.value = String(Math.round(Math.abs(state.arReleaseAngleDeg)))
   arAngleSliderVal.textContent = `${Math.round(Math.abs(state.arReleaseAngleDeg))}°`
-  arSourceTag.textContent = state.cameraState === 'active' ? 'AR · Live Cam' : 'AR · Preparing Cam'
+  arSourceTag.textContent = state.privacyMode
+    ? 'AR · Preview Hidden'
+    : state.cameraState === 'active' ? 'AR · Live Cam' : 'AR · Preparing Cam'
   arPauseBtn.textContent = simulator.isRunning() ? 'Pause' : 'Resume'
 
   videoEl.classList.toggle('mirrored', state.mirrorVideo)
-  gestureToggleBtn.textContent = state.gestureEnabled ? 'Hand AI: On' : 'Hand AI: Off'
-  gestureToggleBtn.classList.toggle('active', state.gestureEnabled)
-  skeletonToggleBtn.textContent = state.showSkeleton ? 'Skeleton: On' : 'Skeleton: Off'
-  skeletonToggleBtn.classList.toggle('active', state.showSkeleton && state.gestureEnabled)
-  skeletonToggleBtn.disabled = !state.gestureEnabled
+  gestureToggleBtn.textContent = gesturesOn ? 'Hand AI: On' : 'Hand AI: Off'
+  gestureToggleBtn.classList.toggle('active', gesturesOn)
+  gestureToggleBtn.disabled = state.privacyMode
+  skeletonToggleBtn.textContent = skeletonOn ? 'Skeleton: On' : 'Skeleton: Off'
+  skeletonToggleBtn.classList.toggle('active', skeletonOn && gesturesOn)
+  skeletonToggleBtn.disabled = state.privacyMode || !gesturesOn
   mirrorToggleBtn.textContent = state.mirrorVideo ? 'Mirror: On' : 'Mirror: Off'
   mirrorToggleBtn.classList.toggle('active', state.mirrorVideo)
 
@@ -817,7 +835,7 @@ function syncUI(): void {
   hudGestureChip.classList.remove('status-locked', 'status-weak', 'status-lost', 'gesture-grabbed', 'gesture-hover')
   if (isArMode) {
     const modelStatus = handLandmarker.getStatus()
-    if (!state.gestureEnabled) {
+    if (!gesturesOn) {
       hudGestureLabel.textContent = 'Touch Only'
     } else if (modelStatus === 'loading') {
       hudGestureLabel.textContent = 'Loading Model…'
@@ -1133,8 +1151,8 @@ function drawJarvisOverlay(
     ctx.restore()
   }
 
-  // Optional JARVIS hand skeleton
-  if (state.showSkeleton && state.handLandmarks.length >= 21) {
+  // The hand skeleton is always shown while Privacy Mode is on.
+  if ((state.privacyMode || state.showSkeleton) && state.handLandmarks.length >= 21) {
     const mapped = state.handLandmarks.map(lm =>
       mapHandLandmarkToViewport(lm, {
         viewW: width,
@@ -1226,7 +1244,7 @@ function renderOverlay(width: number, height: number, nowPerfMs: number): void {
       isGrabbed: state.arIsGrabbed,
     })
 
-    if (state.gestureEnabled && state.cameraState === 'active') {
+    if (handTrackingEnabled() && state.cameraState === 'active') {
       drawJarvisOverlay(overlayCtx, width, height, bob)
     }
 
@@ -1313,7 +1331,7 @@ function tickFrame(nowPerfMs: number): void {
   if (state.labMode === 'ar-virtual') {
     // Throttled on-device MediaPipe hand tracking (~22 Hz max) so simulation rendering stays smooth
     if (
-      state.gestureEnabled &&
+      handTrackingEnabled() &&
       state.cameraState === 'active' &&
       handLandmarker.getStatus() === 'ready' &&
       state.draggingTarget === null &&
@@ -1598,9 +1616,8 @@ arRecenterBtn.addEventListener('click', () => {
   syncUI()
 })
 
-gestureToggleBtn.addEventListener('click', () => {
-  state.gestureEnabled = !state.gestureEnabled
-  if (!state.gestureEnabled) {
+function syncHandTracking(): void {
+  if (!handTrackingEnabled()) {
     if (state.gestureOutput.state === 'grabbed') {
       state.arIsGrabbed = false
       simulator.releaseFromCurrentAngle()
@@ -1608,10 +1625,25 @@ gestureToggleBtn.addEventListener('click', () => {
     jarvisGesture.reset()
     state.handLandmarks = []
     state.gestureOutput = emptyGestureOutput
-  } else if (state.labMode === 'ar-virtual' && state.cameraState === 'active') {
+  } else {
     void initGestureModel()
   }
   syncUI()
+}
+
+privacyToggleBtn.addEventListener('click', () => {
+  state.privacyMode = !state.privacyMode
+  applyPrivacyMode()
+  const url = new URL(window.location.href)
+  if (state.privacyMode) url.searchParams.set('privacy', '1')
+  else url.searchParams.delete('privacy')
+  window.history.replaceState(window.history.state, '', url)
+  syncHandTracking()
+})
+
+gestureToggleBtn.addEventListener('click', () => {
+  state.gestureEnabled = !state.gestureEnabled
+  syncHandTracking()
 })
 
 skeletonToggleBtn.addEventListener('click', () => {
@@ -1764,7 +1796,7 @@ hueToleranceSlider.addEventListener('input', () => {
 
 // Camera retry / Virtual Bench fallback buttons
 camStatusBtn.addEventListener('click', () => {
-  if (usesCameraBackground(state.labMode)) {
+  if (usesCamera(state.labMode)) {
     switchLabMode('virtual-bench')
   } else {
     switchLabMode('ar-virtual')
@@ -1777,7 +1809,7 @@ retryCameraBtn.addEventListener('click', () => {
 
 useSimBtn.addEventListener('click', () => {
   clearCameraWaitTimer()
-  if (usesCameraBackground(state.labMode)) {
+  if (usesCamera(state.labMode)) {
     activateVirtualBench('off', '')
     return
   }
@@ -2058,7 +2090,7 @@ window.addEventListener('beforeunload', cleanupResources)
 exitLensBtn.addEventListener('click', cleanupResources)
 
 // Boot sequence: AR Virtual Lab is the primary mode
-const params = new URLSearchParams(window.location.search)
+applyPrivacyMode()
 const urlMode = params.get('mode')
 if (urlMode === 'sim') {
   activateVirtualBench('off', 'Virtual Bench started via URL mode. Tap AR Virtual Lab anytime.')
