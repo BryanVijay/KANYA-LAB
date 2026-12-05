@@ -1937,7 +1937,7 @@ completeDiscoveryBtn.addEventListener('click', () => {
     <div class="formula-callout">
       <strong>Deviation:</strong> <code>${dev.signedPct >= 0 ? '+' : ''}${dev.signedPct.toFixed(1)}%</code>
       (${methodLabel}, ${modeLabel})<br/>
-      <strong>What you discovered:</strong> A pendulum's period depends on its length <em>L</em> and gravity <em>g</em>—not on the bob's mass. Doubling <em>L</em> from 25 cm to 100 cm doubles the period!
+      <strong>What you discovered:</strong> A pendulum's period depends on its length <em>L</em> and gravity <em>g</em>—not on the bob's mass. At the same gravity, quadrupling <em>L</em> from 25 cm to 100 cm doubles the theoretical period in the small-angle model.
       <br/><small style="color:#b7c8bc">Note: At θ = 20°, ideal small-angle theory underestimates by ~0.8% (corrected T ≈ ${smallAngle20.toFixed(3)} s).</small>
     </div>
     <div class="deck-footer-actions">

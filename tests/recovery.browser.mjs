@@ -109,6 +109,11 @@ const addManualMeasurement = async page => {
 }
 
 const lensTrials = page => page.evaluate('JSON.parse(localStorage.getItem("kanya-lens-observations-v1") ?? "[]")')
+const setLensLength = (page, value) => page.evaluate(`(() => {
+  const input = document.querySelector('#length-cm-input')
+  input.value = ${JSON.stringify(String(value))}
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+})()`)
 
 test('Lens manual trials are reset on length and source changes', async t => {
   const page = await openPage(t, '/lens.html?mode=sim')
@@ -146,11 +151,7 @@ test('Lens auto-tracking measures a fresh period after a typed length change', a
   await page.click('#tab-auto-btn')
   await page.waitFor('!document.querySelector("#save-obs-btn").disabled')
   await page.click('#save-obs-btn')
-  await page.evaluate(`(() => {
-    const input = document.querySelector('#length-cm-input')
-    input.value = '100'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })()`)
+  await setLensLength(page, 100)
   assert.equal(await page.text('#auto-cycles-val'), '0')
   assert.equal(await page.text('#auto-period-val'), '—')
   await page.click('#save-obs-btn')
@@ -258,4 +259,17 @@ test('TwinLab migrates legacy data and atomically preserves concurrent investiga
     assert.ok(!entries.includes('19 s / 10'))
   }
   assert.equal(await main.evaluate('localStorage.getItem("kanya-lab-twinlab-v1")'), JSON.stringify(legacy))
+})
+
+test('Lens discovery connects four times the length to twice the theoretical period', async t => {
+  const page = await openPage(t, '/lens.html?mode=sim')
+  await setLensLength(page, 25)
+  const shortPeriod = await page.text('#compare-theory-val')
+  await page.click('[data-cm="100"]')
+  const longPeriod = await page.text('#compare-theory-val')
+  assert.deepEqual([shortPeriod, longPeriod], ['1.003 s', '2.006 s'])
+  assert.equal(parseFloat(longPeriod) / parseFloat(shortPeriod), 2)
+  await addManualMeasurement(page)
+  await page.click('#complete-discovery-btn')
+  assert.match(await page.text('#discovery-dialog-body'), /quadrupling L from 25 cm to 100 cm doubles the theoretical period in the small-angle model/)
 })
