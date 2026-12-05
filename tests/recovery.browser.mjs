@@ -90,7 +90,9 @@ async function openPage(t, path) {
     assert.equal(result.errorText, undefined)
     await waitFor(ready)
   }
-  await navigate(path, path.startsWith('/lens.html') ? '!!document.querySelector("#save-obs-btn")' : '!!document.querySelector("#hero-heading")')
+  const ready = path.startsWith('/lens.html') ? '#save-obs-btn'
+    : path === '/#twinlab' ? '#twin-task-heading' : '#hero-heading'
+  await navigate(path, `!!document.querySelector(${JSON.stringify(ready)})`)
   return {
     command, evaluate, waitFor, navigate,
     click: selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`),
@@ -164,4 +166,96 @@ test('Lens auto-tracking measures a fresh period after a typed length change', a
   assert.equal(await page.text('#auto-period-val'), '—')
   assert.equal(await page.evaluate('document.querySelector("#save-obs-btn").disabled'), true)
   assert.equal((await lensTrials(page)).length, 2)
+})
+
+async function twinForm(page, action, fields) {
+  await page.evaluate(`(() => {
+    const form = document.querySelector('form[data-action="${action}"]')
+    for (const [name, value] of Object.entries(${JSON.stringify(fields)})) form.elements.namedItem(name).value = value
+    form.requestSubmit()
+  })()`)
+}
+
+const twinReady = '!!document.querySelector("#twin-task-heading")'
+const twinAction = (page, action) => page.click(`.twin-task [data-action="${action}"]`)
+const waitTwin = (page, selector) => page.waitFor(`!!document.querySelector(${JSON.stringify(selector)})`)
+
+test('TwinLab migrates legacy data and atomically preserves concurrent investigations', async t => {
+  const home = await openPage(t, '/')
+  const createdAtMs = Date.now() - 1000
+  const legacy = {
+    version: 1,
+    current: {
+      id: 'pre-recovery-run', createdAtMs,
+      actions: [
+        { type: 'advance', atMs: createdAtMs },
+        {
+          type: 'record-prediction', id: 'pre-recovery-prediction', atMs: createdAtMs + 1,
+          configuration: { length: { value: 60, unit: 'cm' } }, prediction: { periodSeconds: 1.7 },
+        },
+      ],
+    },
+    earlier: [],
+  }
+  await home.evaluate(`localStorage.setItem('kanya-lab-twinlab-v1', ${JSON.stringify(JSON.stringify(legacy))})`)
+  const main = await openPage(t, '/#twinlab')
+  assert.match(await main.text('#twin-journal'), /60 cm.*1\.7/)
+  assert.match(await main.text('.twin-studio-foot'), /1\.554/)
+  await twinAction(main, 'measure')
+  await waitTwin(main, 'form[data-action="trial"]')
+  const stale = await openPage(t, '/#twinlab')
+
+  // An aborted write must keep the form and leave the database at the prior revision.
+  await main.evaluate(`(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      IDBObjectStore.prototype.put = put
+      const request = put.apply(this, args)
+      this.transaction.abort()
+      return request
+    }
+  })()`)
+  await twinForm(main, 'trial', { elapsed: '16', count: '10' })
+  await main.waitFor('document.querySelector("#twin-error").textContent.includes("could not save")')
+  assert.equal(await main.evaluate('document.querySelector("input[name=elapsed]").value'), '16')
+  await main.evaluate('document.querySelector("form[data-action=trial]").requestSubmit()')
+  await waitTwin(main, '.twin-results')
+  assert.match(await main.text('#twin-journal'), /16 s \/ 10/)
+
+  // A second tab with the old revision keeps its unsaved form and cannot overwrite the trial.
+  await twinForm(stale, 'trial', { elapsed: '19', count: '10' })
+  await stale.waitFor('document.querySelector("#twin-error").textContent.includes("another tab")')
+  assert.equal(await stale.evaluate('document.querySelector("input[name=elapsed]").value'), '19')
+  await twinAction(main, 'repeat-trials')
+  await waitTwin(main, 'form[data-action="trial"]')
+  await twinForm(main, 'trial', { elapsed: '16.2', count: '10' })
+  await waitTwin(main, '.twin-results')
+  assert.match(await main.text('.twin-results'), /1\.61/)
+  await twinAction(main, 'reflect')
+  await waitTwin(main, 'form[data-action="reflection"]')
+  await twinForm(main, 'reflection', { reflection: 'I timed ten complete cycles.' })
+  await waitTwin(main, 'form[data-action="revision"]')
+  await twinForm(main, 'revision', { prediction: '1.61' })
+  await waitTwin(main, '[data-action="new"]')
+  await main.click('[data-evidence]')
+  assert.match(await main.evaluate('document.activeElement.id'), /^evidence-/)
+  assert.equal(await main.evaluate('document.querySelectorAll("[data-evidence]").length'), 4)
+  const other = await openPage(t, '/#twinlab')
+  await waitTwin(other, '[data-action="new"]')
+
+  await Promise.all([twinAction(main, 'new'), twinAction(other, 'new')])
+  await Promise.all([waitTwin(main, 'form[data-action="prediction"]'), waitTwin(other, 'form[data-action="prediction"]')])
+  await Promise.all([twinForm(main, 'prediction', { prediction: '3.111' }), twinForm(other, 'prediction', { prediction: '4.222' })])
+  await Promise.all([waitTwin(main, '[data-action="measure"]'), waitTwin(other, '[data-action="measure"]')])
+
+  for (const [page, value] of [[main, '3.111'], [other, '4.222']]) {
+    await page.navigate('/?journal-check=1#twinlab', 'location.search === "?journal-check=1" && ' + twinReady)
+    assert.match(await page.text('#twin-journal'), new RegExp(value.replace('.', '\\.')))
+    const entries = await page.evaluate('document.querySelector(".twin-records").textContent')
+    for (const expected of ['3.111', '4.222', '16 s / 10', '16.2 s / 10', 'I timed ten complete cycles.']) {
+      assert.ok(entries.includes(expected), entries)
+    }
+    assert.ok(!entries.includes('19 s / 10'))
+  }
+  assert.equal(await main.evaluate('localStorage.getItem("kanya-lab-twinlab-v1")'), JSON.stringify(legacy))
 })

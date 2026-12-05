@@ -28,6 +28,7 @@ export const twinCopy = {
     pending: 'Awaiting evidence', predictionEntry: 'Learner prediction', reflectionEntry: 'Reflection', revisionEntry: 'Revised estimate',
     trial: 'Trial', earlier: 'Earlier investigations', dataSaved: 'Journal saved on this device', savingUnavailable: 'Journal storage is unavailable. Progress lasts for this session.',
     spread: 'Trial spread (sample SD)', seconds: 's', noDeviation: 'Out of range', invalid: 'Check the values and try again.',
+    openingJournal: 'Opening your journal…', staleJournal: 'This investigation changed in another tab. Your entry is still in the form. Reopen TwinLab to see the saved changes.', journalWriteFailed: 'The journal could not save this entry. Your entry is still here. Try saving again.',
   },
   kn: {
     title: 'ಲೋಲಕದ ಪ್ರಯೋಗ', intro: 'ಮೊದಲು ಊಹಿಸಿ, ನಂತರ ವರ್ಚುವಲ್ ಲೋಲಕವನ್ನು ಪರೀಕ್ಷಿಸಿ. ಬಳಿಕ ನೀವೇ ತಯಾರಿಸಿದ ಲೋಲಕದ ಸಮಯ ಅಳೆಯಿರಿ.',
@@ -56,6 +57,7 @@ export const twinCopy = {
     pending: 'ಪುರಾವೆ ಬೇಕಿದೆ', predictionEntry: 'ವಿದ್ಯಾರ್ಥಿಯ ಊಹೆ', reflectionEntry: 'ಆಲೋಚನೆ', revisionEntry: 'ಪರಿಷ್ಕೃತ ಊಹೆ',
     trial: 'ಅಳತೆ', earlier: 'ಹಿಂದಿನ ಪ್ರಯೋಗಗಳು', dataSaved: 'ದಾಖಲೆ ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ', savingUnavailable: 'ದಾಖಲೆಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಿಲ್ಲ. ಈ ಭೇಟಿಗೆ ಮಾತ್ರ ಲಭ್ಯವಿದೆ.',
     spread: 'ಅಳತೆಗಳ ಮಾದರಿ ಪ್ರಮಾಣಿತ ವಿಚಲನ', seconds: 'ಸೆ', noDeviation: 'ಮಿತಿಯನ್ನು ಮೀರಿದೆ', invalid: 'ಮೌಲ್ಯಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    openingJournal: 'ನಿಮ್ಮ ದಾಖಲೆಯನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ…', staleJournal: 'ಈ ಪ್ರಯೋಗವು ಮತ್ತೊಂದು ಟ್ಯಾಬ್‌ನಲ್ಲಿ ಬದಲಾಗಿದೆ. ನಿಮ್ಮ ನಮೂದು ಇನ್ನೂ ಫಾರ್ಮ್‌ನಲ್ಲಿದೆ. ಉಳಿಸಿದ ಬದಲಾವಣೆಗಳನ್ನು ನೋಡಲು TwinLab ಅನ್ನು ಮತ್ತೆ ತೆರೆಯಿರಿ.', journalWriteFailed: 'ಈ ನಮೂದನ್ನು ಉಳಿಸಲಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ನಮೂದು ಇನ್ನೂ ಇಲ್ಲಿದೆ. ಮತ್ತೆ ಉಳಿಸಲು ಪ್ರಯತ್ನಿಸಿ.',
   },
   hi: {
     title: 'लोलक की जाँच', intro: 'पहले अनुमान लगाएँ, फिर आभासी लोलक को आज़माएँ और अपना लोलक बनाकर समय मापें।',
@@ -84,5 +86,6 @@ export const twinCopy = {
     pending: 'प्रमाण बाकी है', predictionEntry: 'विद्यार्थी का अनुमान', reflectionEntry: 'विचार', revisionEntry: 'संशोधित अनुमान',
     trial: 'माप', earlier: 'पिछली जाँचें', dataSaved: 'डायरी इस डिवाइस पर सहेजी गई', savingUnavailable: 'डायरी सहेजी नहीं जा सकी। प्रगति इस सत्र तक रहेगी।',
     spread: 'मापों का नमूना मानक विचलन', seconds: 'से', noDeviation: 'सीमा से बाहर', invalid: 'मान जाँचें और फिर कोशिश करें।',
+    openingJournal: 'आपकी डायरी खोली जा रही है…', staleJournal: 'यह जाँच दूसरे टैब में बदल गई है। आपकी प्रविष्टि अभी भी फ़ॉर्म में है। सहेजे गए बदलाव देखने के लिए TwinLab फिर से खोलें।', journalWriteFailed: 'यह प्रविष्टि सहेजी नहीं जा सकी। आपकी प्रविष्टि अभी भी यहाँ है। दोबारा सहेजने की कोशिश करें।',
   },
 } as const satisfies Record<Language, Record<string, string | readonly string[]>>

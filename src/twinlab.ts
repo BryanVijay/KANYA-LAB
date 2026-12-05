@@ -2,41 +2,14 @@ import './twinlab.css'
 import { languages } from './data'
 import type { Language } from './data'
 import { icon } from './icons'
-import { createInvestigation, applyInvestigationAction, investigationFeedback } from './experiments/investigation.ts'
+import { applyInvestigationAction, investigationFeedback } from './experiments/investigation.ts'
 import type { Investigation, InvestigationAction } from './experiments/investigation.ts'
 import { summarizeTrials } from './experiments/pendulum.ts'
 import { twinCopy } from './twinlab-copy'
+import { entryId, freshLog, openJournal, restore, StaleJournalError } from './twinlab-journal'
 
-type Log = { id: string; createdAtMs: number; actions: InvestigationAction[] }
-type Notebook = { version: 1; current: Log; earlier: Log[] }
-const storeKey = 'kanya-lab-twinlab-v1'
-const id = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
-const freshLog = (): Log => ({ id: id(), createdAtMs: Date.now(), actions: [] })
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
-
-function restore(log: Log) {
-  const start = createInvestigation(log)
-  if (!start.ok || !Array.isArray(log.actions)) throw new Error('Invalid experiment log')
-  let run = start.value
-  for (const action of log.actions) {
-    const result = applyInvestigationAction(run, action)
-    if (!result.ok) throw new Error('Invalid investigation step')
-    run = result.value
-  }
-  return run
-}
-
-let notebook: Notebook = { version: 1, current: freshLog(), earlier: [] }
-let run = restore(notebook.current)
-try {
-  const saved = JSON.parse(localStorage.getItem(storeKey) ?? 'null') as Notebook | null
-  if (saved?.version === 1 && Array.isArray(saved.earlier)) {
-    const restored = restore(saved.current)
-    for (const past of saved.earlier) restore(past)
-    notebook = saved
-    run = restored
-  }
-} catch { /* A fresh log is available when the saved journal cannot be opened. */ }
+const activeLogKey = 'kanya-lab-twinlab-active-run'
 
 let preferredLanguage: Language | undefined
 
@@ -46,30 +19,57 @@ export function twinLabPage() {
 
 export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
   const page = root.querySelector<HTMLElement>('.twinlab-page')!
+  const copy = twinCopy[preferredLanguage ?? defaultLanguage]
+  const heading = document.createElement('h1')
+  heading.textContent = copy.title
+  heading.tabIndex = -1
+  const status = document.createElement('p')
+  status.textContent = copy.openingJournal
+  page.append(heading, status)
+  page.setAttribute('aria-busy', 'true')
+  let disposed = false
+  let cleanup: (() => void) | undefined
+  void openJournal().then(journal => {
+    if (disposed) {
+      journal.close()
+      return
+    }
+    const hadFocus = document.activeElement === heading
+    page.removeAttribute('aria-busy')
+    cleanup = renderTwinLab(page, defaultLanguage, journal)
+    if (hadFocus) page.querySelector('h1')?.focus({ preventScroll: true })
+  })
+  return () => {
+    disposed = true
+    cleanup?.()
+  }
+}
+
+function renderTwinLab(page: HTMLElement, defaultLanguage: Language, journal: Awaited<ReturnType<typeof openJournal>>) {
+  let notebook = journal.notebook
+  let log = notebook.current
+  try {
+    const activeId = sessionStorage.getItem(activeLogKey)
+    log = notebook.earlier.find(past => past.id === activeId) ?? log
+  } catch { /* The journal still works without a tab-local selection. */ }
+  let run = restore(log)
   let lang = preferredLanguage ?? defaultLanguage
   let length = run.predictions.at(-1)?.configuration.length.value ?? 60
   let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let playingFrame = 0
-  let canSave = true
+  let saving = false
+  let disposed = false
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => page.querySelector<T>(selector)!
 
-  function save() {
-    try { localStorage.setItem(storeKey, JSON.stringify(notebook)); canSave = true }
-    catch { canSave = false }
+  function rememberRun() {
+    try { sessionStorage.setItem(activeLogKey, log.id) }
+    catch { /* The saved notebook can still be opened without a tab-local selection. */ }
   }
 
-  if (run.stage === 'introduction') {
-    const action = { type: 'advance', atMs: run.createdAtMs } as const
-    const result = applyInvestigationAction(run, action)
-    if (result.ok) {
-      run = result.value
-      notebook.current.actions.push(action)
-      save()
-    }
-  }
-
-  function change(actions: InvestigationAction[]) {
-    let next = run
+  async function change(actions: InvestigationAction[], newLog?: ReturnType<typeof freshLog>) {
+    if (saving) return
+    const base = newLog ?? log
+    let next = newLog ? restore(newLog) : run
     for (const action of actions) {
       const applied = applyInvestigationAction(next, action)
       if (!applied.ok) {
@@ -78,10 +78,24 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
       }
       next = applied.value
     }
-    run = next
-    notebook.current.actions.push(...actions)
-    save()
-    paint(true)
+    const updated = { ...base, actions: [...base.actions, ...actions] }
+    saving = true
+    page.setAttribute('aria-busy', 'true')
+    try {
+      notebook = await journal.save(updated, newLog ? null : base.actions.length)
+      log = updated
+      run = next
+      if (!disposed) {
+        rememberRun()
+        paint(true)
+      }
+    } catch (error) {
+      if (!disposed) find('#twin-error').textContent = error instanceof StaleJournalError
+        ? twinCopy[lang].staleJournal : twinCopy[lang].journalWriteFailed
+    } finally {
+      saving = false
+      page.removeAttribute('aria-busy')
+    }
   }
 
   const number = (value: number, digits = 2) => new Intl.NumberFormat(lang === 'kn' ? 'kn-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN', {
@@ -172,10 +186,11 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
     const repeated = summarizeTrials(run.trials).find(group => group.count > 1)?.trialIds.at(-1)
     const evidence = [run.predictions.at(-1)?.id, repeated, run.trials.at(-1)?.id, run.revisions.at(-1)?.id]
     const current = journalRows(run)
+    const earlier = [...notebook.earlier, notebook.current].filter(past => past.id !== log.id)
     return `<div class="twin-records">
       <section class="panel twin-panel"><h2>${t.journal}</h2>
         ${current ? `<ol class="twin-log" id="twin-journal">${current}</ol>` : `<p>${t.blankJournal}</p>`}
-        ${notebook.earlier.length ? `<details class="twin-how"><summary>${t.earlier} · ${notebook.earlier.length}</summary><ol class="twin-log">${notebook.earlier.map(log => journalRows(restore(log))).join('')}</ol></details>` : ''}
+        ${earlier.length ? `<details class="twin-how"><summary>${t.earlier} · ${earlier.length}</summary><ol class="twin-log">${earlier.map(past => journalRows(restore(past))).join('')}</ol></details>` : ''}
       </section>
       <section class="panel twin-panel"><h2>${t.evidence}</h2><ul class="twin-skills">
         ${t.skills.map((skill, index) => evidence[index]
@@ -221,7 +236,7 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
       <ol class="twin-progress">${t.stages.map((label, index) => `<li ${index === stage ? 'aria-current="step"' : ''}><span>${index < stage ? icon('check', 15) : index + 1}</span>${label}</li>`).join('')}</ol>
       <div class="twin-layout">${studio()}<section class="panel twin-panel twin-task">${task()}<p id="twin-error" role="alert"></p></section></div>
       ${records()}
-      <p class="twin-storage">${icon('offline', 16)} ${canSave ? t.dataSaved : t.savingUnavailable}</p>`
+      <p class="twin-storage">${icon('offline', 16)} ${journal.persistent ? t.dataSaved : t.savingUnavailable}</p>`
     renderLength()
     animate()
     if (focus) page.querySelector<HTMLElement>('#twin-task-heading')?.focus({ preventScroll: true })
@@ -236,6 +251,10 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
   })
   page.addEventListener('change', event => {
     if (event.target instanceof HTMLSelectElement && event.target.id === 'twin-language') {
+      if (saving) {
+        event.target.value = lang
+        return
+      }
       lang = preferredLanguage = event.target.value as Language
       paint()
       find('#twin-language').focus()
@@ -261,13 +280,7 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
       case 'begin-condition': change([{ type: 'begin-condition', atMs }]); break
       case 'repeat-trials': change([{ type: 'repeat-trials', atMs }]); break
       case 'reflect': change([advance]); break
-      case 'new': {
-        notebook.earlier.push(notebook.current)
-        notebook.current = freshLog()
-        run = restore(notebook.current)
-        change([{ type: 'advance', atMs: instant() }])
-        break
-      }
+      case 'new': change([], freshLog()); break
     }
   })
   page.addEventListener('submit', event => {
@@ -275,7 +288,7 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
     event.preventDefault()
     const form = new FormData(event.target)
     const atMs = instant()
-    const entry = { id: id(), atMs }
+    const entry = { id: entryId(), atMs }
     const prediction = { periodSeconds: Number(form.get('prediction')) }
     switch (event.target.dataset.action) {
       case 'prediction': change([{ type: 'record-prediction', ...entry, configuration: { length: { value: length, unit: 'cm' } }, prediction }]); break
@@ -292,6 +305,11 @@ export function bindTwinLab(root: HTMLElement, defaultLanguage: Language) {
     }
   })
 
+  rememberRun()
   paint()
-  return () => cancelAnimationFrame(playingFrame)
+  return () => {
+    disposed = true
+    cancelAnimationFrame(playingFrame)
+    journal.close()
+  }
 }
