@@ -11,6 +11,7 @@ import { build, preview } from 'vite'
 let workspace, server, browser, origin
 let commandId = 0
 const pending = new Map()
+const runtimeErrors = new Map()
 
 before(async () => {
   workspace = await mkdtemp(join(tmpdir(), 'kanya-browser-'))
@@ -34,6 +35,10 @@ before(async () => {
       const message = JSON.parse(buffer.subarray(0, end).toString())
       buffer = buffer.subarray(end + 1)
       pending.get(message.id)?.(message)
+      if (message.method === 'Runtime.exceptionThrown') {
+        const detail = message.params.exceptionDetails
+        runtimeErrors.get(message.sessionId)?.push(detail.exception?.description ?? detail.text)
+      }
     }
   })
 })
@@ -65,11 +70,18 @@ function send(method, params = {}, sessionId) {
   })
 }
 
-async function openPage(t, path) {
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
+async function openPage(t, path, browserContextId) {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId })
   t.after(() => send('Target.closeTarget', { targetId }))
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   const command = (method, params) => send(method, params, sessionId)
+  const errors = []
+  runtimeErrors.set(sessionId, errors)
+  await command('Runtime.enable')
+  t.after(() => {
+    runtimeErrors.delete(sessionId)
+    assert.deepEqual(errors, [], 'Uncaught browser exceptions')
+  })
   const evaluate = async expression => {
     const { result, exceptionDetails } = await command('Runtime.evaluate', {
       expression, awaitPromise: true, returnByValue: true,
@@ -80,7 +92,11 @@ async function openPage(t, path) {
   const waitFor = async expression => {
     const deadline = Date.now() + 12000
     do {
-      if (await evaluate(expression)) return
+      try {
+        if (await evaluate(expression)) return
+      } catch (error) {
+        if (!/context was destroyed|cannot find (?:default )?execution context/i.test(error.message)) throw error
+      }
       await delay(50)
     } while (Date.now() < deadline)
     assert.fail(`Browser condition did not become true: ${expression}`)
@@ -94,7 +110,7 @@ async function openPage(t, path) {
     : path === '/#twinlab' ? '#twin-task-heading' : '#hero-heading'
   await navigate(path, `!!document.querySelector(${JSON.stringify(ready)})`)
   return {
-    command, evaluate, waitFor, navigate,
+    evaluate, waitFor, navigate,
     click: selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`),
     text: selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`),
   }
@@ -272,4 +288,69 @@ test('Lens discovery connects four times the length to twice the theoretical per
   await addManualMeasurement(page)
   await page.click('#complete-discovery-btn')
   assert.match(await page.text('#discovery-dialog-body'), /quadrupling L from 25 cm to 100 cm doubles the theoretical period in the small-angle model/)
+})
+
+test('Lens Privacy Mode hides the preview while the camera and hand model run', async t => {
+  const page = await openPage(t, '/lens.html?privacy=1')
+  await page.waitFor(`document.querySelector('#camera-video').currentTime > 0.1 &&
+    document.querySelector('#hud-gesture-label').textContent === 'Show Hand'`)
+  const preview = () => page.evaluate(`(() => {
+    const video = document.querySelector('#camera-video')
+    const viewport = document.querySelector('#lens-viewport')
+    const cover = getComputedStyle(viewport, '::before')
+    return {
+      opacity: getComputedStyle(video).opacity,
+      covered: cover.backgroundColor === 'rgb(7, 22, 18)' && cover.zIndex === '1',
+      live: video.srcObject.getVideoTracks()[0].readyState,
+      time: video.currentTime,
+    }
+  })()`)
+  const privatePreview = await preview()
+  assert.equal(privatePreview.opacity, '0')
+  assert.equal(privatePreview.covered, true)
+  assert.equal(privatePreview.live, 'live')
+  assert.equal(await page.evaluate('document.querySelector("#gesture-toggle-btn").disabled'), true)
+  await page.waitFor(`document.querySelector('#camera-video').currentTime > ${privatePreview.time + 0.1}`)
+  await page.click('#privacy-toggle-btn')
+  assert.equal((await preview()).opacity, '1')
+  assert.equal(await page.evaluate('new URL(location.href).searchParams.get("privacy")'), null)
+  await page.click('#privacy-toggle-btn')
+  assert.equal((await preview()).opacity, '0')
+  assert.equal(await page.evaluate('new URL(location.href).searchParams.get("privacy")'), '1')
+  await page.click('#ar-release-btn')
+  await page.waitFor('parseFloat(document.querySelector("#ar-elapsed-val").textContent) > 0.3')
+  await page.waitFor('!document.querySelector("#save-obs-btn").disabled')
+  await page.click('[data-cm="100"]')
+  assert.equal(await page.text('#ar-swings-val'), '0')
+  assert.equal(await page.evaluate('document.querySelector("#save-obs-btn").disabled'), true)
+})
+
+test('A fresh offline visit opens Lens from Home and honors Virtual Bench and Privacy options', async t => {
+  const { browserContextId } = await send('Target.createBrowserContext')
+  const page = await openPage(t, '/', browserContextId)
+  t.after(() => send('Target.disposeBrowserContext', { browserContextId }))
+  await page.waitFor('!!navigator.serviceWorker.controller')
+  await server.close()
+  server = undefined
+  await assert.rejects(fetch(origin))
+
+  await page.click('.hero-actions .lens-launch')
+  await page.waitFor('location.pathname === "/lens.html" && !!document.querySelector("#lens-viewport")')
+  assert.equal(await page.evaluate('!!document.querySelector("#hero-heading")'), false)
+  await page.navigate('/lens.html?mode=sim&privacy=1', 'document.querySelector("#source-btn-label")?.textContent === "Virtual Bench"')
+  assert.equal(await page.evaluate('document.querySelector("#privacy-toggle-btn").getAttribute("aria-pressed")'), 'true')
+  assert.equal(await page.text('#compare-theory-val'), '1.419 s')
+  await addManualMeasurement(page)
+  await page.click('#save-obs-btn')
+  assert.equal((await lensTrials(page))[0].sourceMode, 'simulation')
+  await page.click('#exit-lens-btn')
+  await page.waitFor('!!document.querySelector("#hero-heading")')
+  assert.equal(await page.evaluate('fetch("/didi-audio/en-engineering.m4a", { headers: { Range: "bytes=0-15" } }).then(r => r.status)'), 206)
+
+  await page.click('[data-nav="twinlab"]')
+  await page.waitFor(twinReady)
+  await twinForm(page, 'prediction', { prediction: '1.8' })
+  await waitTwin(page, '[data-action="measure"]')
+  await page.navigate('/?offline-check=1#twinlab', 'location.search === "?offline-check=1" && ' + twinReady)
+  assert.match(await page.text('#twin-journal'), /1\.8/)
 })

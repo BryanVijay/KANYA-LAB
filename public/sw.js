@@ -1,7 +1,8 @@
 const scope = self.registration.scope
 const cachePrefix = `stembridge:${scope}:`
-const cacheName = `${cachePrefix}v8`
+const cacheName = `${cachePrefix}v9`
 const shellUrl = new URL('./', scope).href
+const lensUrl = new URL('lens.html', scope).href
 const podAudio = ['en', 'hi', 'kn'].flatMap(lang =>
   ['engineering', 'costs', 'scholarships', 'confidence'].map(topic =>
     new URL(`didi-audio/${lang}-${topic}.m4a`, scope).href,
@@ -10,14 +11,18 @@ const podAudio = ['en', 'hi', 'kn'].flatMap(lang =>
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const response = await fetch(shellUrl, { cache: 'reload' })
-    if (!response.ok) throw new Error('Unable to load the KANYA_LAB application shell')
-    const html = await response.clone().text()
-    const assets = [...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)]
-      .map(([, path]) => new URL(path, scope).href)
+    const entries = await Promise.all([shellUrl, lensUrl].map(async url => {
+      const response = await fetch(url, { cache: 'reload' })
+      if (!response.ok) throw new Error(`Unable to cache ${url}`)
+      const html = await response.clone().text()
+      const assets = [...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)]
+        .map(([, path]) => new URL(path, url).href)
+      return { url, response, assets }
+    }))
     const cache = await caches.open(cacheName)
+    const assets = entries.flatMap(entry => entry.assets)
     await cache.addAll([...new Set(assets), new URL('asha-lab.jpg', scope).href, ...podAudio])
-    await cache.put(shellUrl, response)
+    await Promise.all(entries.map(({ url, response }) => cache.put(url, response)))
     await self.skipWaiting()
   })())
 })
@@ -38,11 +43,14 @@ self.addEventListener('fetch', event => {
     if (request.mode === 'navigate') {
       try { return await fetch(request) }
       catch {
-        const shell = await cache.match(shellUrl)
+        const entry = new URL(request.url).pathname === new URL(lensUrl).pathname ? lensUrl : shellUrl
+        const shell = await cache.match(entry)
         return shell ?? Response.error()
       }
     }
-    const cached = await cache.match(request)
+    // Entries in this cache are static files. A host's Vary headers must not
+    // prevent module or byte-range requests from reusing the precached bytes.
+    const cached = await cache.match(request, { ignoreVary: true })
     if (!cached) return fetch(request)
     const range = request.headers.get('Range')
     if (range && podAudio.includes(request.url)) return audioRange(cached, range)
